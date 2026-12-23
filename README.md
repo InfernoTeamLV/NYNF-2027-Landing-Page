@@ -1,53 +1,79 @@
 # New Year New Fire
 
-Landing page for the INFERNO Hot Pilates 21-day challenge. Astro builds it to plain HTML and CSS, plus one small script for the form. Sign-ups go to `functions/api/signup.ts`, which checks them and passes them to Coach Engine.
+Landing page and sign-up for the INFERNO Hot Pilates 21-day challenge. Astro builds the page to plain HTML and CSS with a small script for the form. Netlify Functions check sign-ups, verify Mindbody payments and pass people to Coach Engine.
+
+**Status:** the code is complete and tested against stand-ins. It has never talked to the real Mindbody or Coach Engine, so payment isn't live-verified. Until the Mindbody settings exist, members can sign up and non-members are sent to the front desk.
+
+| Read this | For |
+| --- | --- |
+| [INTEGRATION-GUIDE.md](INTEGRATION-GUIDE.md) | Connecting Mindbody and Coach Engine, and how verification works |
+| [PRODUCTION-CHECKLIST.md](PRODUCTION-CHECKLIST.md) | Everything to confirm before launch |
 
 ## Run it
 
-Needs Node 22.23.4 or newer.
+Needs Node 22.23.4 or newer. `.node-version` pins the version that Netlify uses.
 
     npm ci
-    cp .env.example .env    # demo form, sends nothing
+    cp .env.example .env    # demo: sends nothing, charges nobody
     npm run dev             # work on it locally
     npm run build           # check types and build into dist/
 
-## Put it online with Netlify
+With `PUBLIC_DEMO=true`, the payment step has buttons for each outcome: payment works, sign-ups close first, paid after the deadline, still pending, needs a review, expired. A cancelled or declined card keeps showing "Waiting for your payment", because Mindbody sends nothing in that case. The demo runs in the browser only and is left out of normal builds. The server has no switch that skips payment verification.
 
-1. Import this GitHub repository in Netlify and select the main branch. Leave the base directory empty.
-2. The repository sets the build command to `npm run build` and the publish directory to `dist` in netlify.toml. The Node version is pinned in .node-version.
-3. Set these environment variables for Production only in Netlify. Leave PUBLIC_DEMO unset.
-   - `SIGNUP_WEBHOOK` (Functions scope, mark as secret) holds the inbound link for the "NYNF-00 Landing Page Sign-Ups" workflow. Keep it out of builds, previews and local settings.
-   - `SITE_URL` (Builds scope) is the full public address, including https://, for link previews.
-4. Redeploy after changes. Confirm Netlify lists the signup function. Its entry point in netlify/functions/signup.ts routes POST /api/signup to the shared handler.
+## Test it
 
-Until `SIGNUP_WEBHOOK` is set, the form asks people to sign up at the front desk.
-
-## Keep the webhook link private
-
-Anyone who has the link can add contacts to Coach Engine. Never commit it, and never put it in a setting that starts with `PUBLIC_`. If it leaks, make a new webhook trigger in the workflow and update the secret.
-
-## What Coach Engine receives
-
-One JSON entry per sign-up, with the same fields for everyone:
-
-| Field | Value |
-| --- | --- |
-| `source` | `New Year New Fire` |
-| `type` | `member` or `non-member` |
-| `first_name`, `last_name`, `email` | As typed |
-| `phone` | Like `+17025550142` |
-| `challenge_texts` | `yes` or `no`; `not asked` for non-members |
-| `lives_local_and_new`, `service_texts` | `yes`; `not asked` for members |
-| `marketing_texts` | `yes` or `no` |
-| `marketing_sms_consent` | The exact option text of the "Marketing SMS consent" checkbox in Coach Engine, or empty |
-
-## Change the content
-
-Links, ticket rules and friend rules are in `src/config/site.ts`. Photos are in `src/assets/photos/`; replace one under the same name and the build makes every size and format.
-
-## Tests
-
-    npx playwright install chromium
+    npx playwright install chromium    # or set CHROME_PATH to an installed Chrome
     npm test
 
-They cover accessibility, sideways scrolling, and the form through to a stand-in for Coach Engine, at phone, tablet and desktop sizes. Nothing is sent to the real one.
+- `tests/server.spec.ts` runs the real server code against stand-ins for storage, Mindbody and Coach Engine: enrollment, wrong purchases, signatures, duplicates, the deadline, outages and recovery, and the staff page.
+- `tests/page.spec.ts` runs the form and checkout in Chrome at phone, tablet and desktop sizes, with accessibility checks, and checks that desktop sections fit one screen.
+
+Tests don't read your settings, so they can't reach a real workflow.
+
+## How it fits together
+
+1. The form posts to `/api/signup`. Members go straight to Coach Engine.
+2. A non-member is saved as unpaid, and pays on Mindbody's own page, which opens in a small window on computers and a new tab on phones. The form stays the same size and shows each payment state.
+3. Mindbody notifies `/api/mindbody-webhook`. The function looks up the sale and the buyer in Mindbody and matches them to a sign-up.
+4. Only then does the sign-up go to Coach Engine, once. The page polls `/api/registration-status` and shows the result.
+
+| Folder | What it holds |
+| --- | --- |
+| `src/` | The page. Links, ticket rules and friend rules are in `src/config/site.ts`, photos in `src/assets/photos/` |
+| `functions/api/signup.ts` | Checks a submission and turns it into a sign-up. Consent rules live here |
+| `server/` | Campaign settings, storage, Mindbody, matching, delivery, recovery and the staff page |
+| `netlify/functions/` | Thin entry points that give the server code its address, limits and schedule |
+
+| Address | Job |
+| --- | --- |
+| `POST /api/signup` | Takes a sign-up. Limited to 10 a minute per visitor |
+| `POST /api/registration-status` | Tells one browser how its sign-up is doing, by a random token. Returns no personal details |
+| `HEAD, POST /api/mindbody-webhook` | Takes Mindbody's signed sale notifications |
+| `/review` | Staff page for purchases that need a person. Behind a password, limited to 20 requests a minute per visitor |
+| Every 15 minutes | Retries, looks for missed sales and deletes old details |
+
+## Settings
+
+Netlify reads the build command (`npm run build`) and publish folder (`dist`) from `netlify.toml`, and finds the functions in `netlify/functions` by itself. Sign-ups are kept in Netlify Blobs, which needs no setup or migrations.
+
+| Name | Scope | Needed for |
+| --- | --- | --- |
+| `SITE_URL` | Builds | Link previews. The full public address, with https:// |
+| `SIGNUP_WEBHOOK` | Functions, secret | All sign-ups. The inbound link of NYNF-00 |
+| `REVIEW_PASSWORD` | Functions, secret | The staff page. At least 16 characters |
+| `ALERT_WEBHOOK` | Functions, secret | Optional note when a purchase needs a look |
+| `PAYMENTS_ENABLED` | Functions | `true` opens non-member sign-ups. Set it last |
+| `MINDBODY_API_KEY`, `MINDBODY_SITE_ID`, `MINDBODY_SERVICE_ID`, `MINDBODY_STAFF_USERNAME`, `MINDBODY_STAFF_PASSWORD`, `MINDBODY_WEBHOOK_SIGNATURE_KEY` | Functions, secret | Payment verification. All six are required |
+
+Set them for Production only, and never set `PUBLIC_DEMO` online. Changes need a new deploy.
+
+Anyone with a Coach Engine webhook link can add contacts. Never commit one or put it in a `PUBLIC_` setting. If a link leaks, make a new webhook trigger in the workflow and update the setting.
+
+## Known limitations
+
+- Membership is self-reported. Nothing checks it against Mindbody.
+- Mindbody's checkout opens outside the form and doesn't return a reference to us, so purchases are matched by email, phone and name. Unclear ones wait for staff on `/review`.
+- A declined or abandoned payment sends no signal. The person sees "Waiting for your payment" and can open checkout again.
+- A refund after enrollment changes nothing here. Staff remove the person from the workflows.
+- When Coach Engine doesn't answer, nobody can know if it received the sign-up. Those wait for staff instead of risking a second enrollment.
+- `npm audit` lists warnings in build-only packages under Astro. They don't run on the live site. Don't use `npm audit fix --force`, which changes major versions.

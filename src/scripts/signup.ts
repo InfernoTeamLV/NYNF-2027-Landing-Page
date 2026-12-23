@@ -1,3 +1,5 @@
+import { isClosed, openCheckout, resumeCheckout, type Outcome } from "./checkout";
+
 const form = document.querySelector<HTMLFormElement>("#join form");
 const done = document.querySelector<HTMLElement>("#join .done");
 
@@ -16,12 +18,55 @@ const confirmations: Record<Confirmation, string> = {
   local: "This offer is only for people new to INFERNO in Las Vegas.",
   service_texts: "Check this box to continue.",
 };
+/** Answers from the server that trying again won't change. */
+const problems: Record<number, string> = {
+  409: "You've already paid and signed up, so there's nothing more to do. Questions? Ask the front desk.",
+  410: "Challenge sign-ups have closed. Questions? Ask the front desk.",
+  429: "That's a lot of tries. Please wait a minute, then try again.",
+  503: "Online sign-up isn't open yet. Please sign up at the front desk.",
+};
+
+const card = "Get your challenge card at your first class";
+const endings: Record<Outcome, [title: string, text: string]> = {
+  member: ["YOU'RE IN", `${card} on Monday, January 4th. Bring water.`],
+  received: ["WE'VE GOT IT", `Your sign-up is saved and we're finishing it now. ${card} on Monday, January 4th.`],
+  paid: [
+    "YOU'RE IN",
+    `Your $98 payment is confirmed. We'll contact you about starting your 14 Day Experience. ${card}.`,
+  ],
+};
+
+const send = async (entry: object): Promise<Response> => {
+  // The build drops this branch, and the demo with it, unless PUBLIC_DEMO is "true".
+  if (import.meta.env.PUBLIC_DEMO === "true") return (await import("./demo")).signUp(entry);
+  return fetch("/api/signup", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(entry),
+    signal: AbortSignal.timeout(20_000),
+  });
+};
+
 const confirmationNames = Object.keys(confirmations) as Confirmation[];
 
 if (form && done) {
   const input = (name: string) => form.querySelector<HTMLInputElement>(`#${name}`)!;
   const type = () => form.querySelector<HTMLInputElement>("[name=type]:checked")!;
-  const isDemo = form.dataset.demo !== undefined;
+
+  /** Only for sign-ups that the server confirmed. */
+  const finish = (outcome: Outcome, firstName: string) => {
+    const [title, text] = endings[outcome];
+    done.querySelector("[data-done-title]")!.textContent = title;
+    done.querySelector("[data-done-text]")!.textContent = text;
+    done.querySelector("[data-name]")!.textContent = firstName.toUpperCase();
+    const choice = type();
+    form.reset();
+    // The rest of the section follows the choice, so keep it.
+    choice.checked = true;
+    form.querySelector<HTMLFieldSetElement>(".tabs")!.disabled = true;
+    form.dataset.step = "done";
+    done.focus();
+  };
 
   const showError = (name: string, message: string) => {
     if (message) input(name).setAttribute("aria-invalid", "true");
@@ -43,11 +88,14 @@ if (form && done) {
     form.dataset.step = "1";
     showFormError("");
   });
-  form.querySelector(".back")!.addEventListener("click", () => {
-    form.dataset.step = "1";
-    showFormError("");
-    input("first").focus();
-  });
+  form.querySelectorAll("[data-back]").forEach((button) =>
+    button.addEventListener("click", () => {
+      const isPaying = form.dataset.step === "3";
+      form.dataset.step = isPaying ? "2" : "1";
+      showFormError("");
+      (isPaying ? form.querySelector<HTMLElement>("#confirm-title")! : input("first")).focus();
+    }),
+  );
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -93,7 +141,7 @@ if (form && done) {
       challenge_texts: !isNew && input("texts").checked,
       lives_local_and_new: isNew && input("local").checked,
       service_texts: isNew && input("service_texts").checked,
-      marketing_texts: input(isNew ? "marketing_texts" : "member_marketing_texts").checked,
+      marketing_texts: isNew && input("marketing_texts").checked,
       company: input("company").value,
     };
 
@@ -101,27 +149,23 @@ if (form && done) {
     button.setAttribute("aria-disabled", "true");
     button.replaceChildren("Sending…");
     try {
-      if (!isDemo) {
-        const response = await fetch("/api/signup", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(entry),
-          signal: AbortSignal.timeout(15_000),
-        });
-        if (response.status === 503) {
-          showFormError("Online sign-up isn't open yet. Please sign up at the front desk.");
-          return;
-        }
-        if (!response.ok) throw new Error(`Sign-up failed with status ${response.status}`);
+      const response = await send(entry);
+      const problem = problems[response.status];
+      if (problem) return showFormError(problem);
+      if (!response.ok) throw new Error(`Sign-up failed with status ${response.status}`);
+      const answer = (await response.json()) as { state: string; token?: string; checkoutUrl?: string };
+      const firstName = entry.first_name.trim();
+      if (answer.token && answer.checkoutUrl) {
+        const { token, checkoutUrl } = answer;
+        const person = {
+          name: `${firstName} ${entry.last_name.trim()}`,
+          email: entry.email.trim(),
+          phone: entry.phone.trim(),
+        };
+        openCheckout({ token, checkoutUrl, person, firstName }, finish);
+      } else {
+        finish(answer.state === "enrolled" ? "member" : "received", firstName);
       }
-      const name = input("first").value.trim().toUpperCase();
-      done.querySelectorAll("[data-name]").forEach((element) => (element.textContent = name));
-      form.reset();
-      // The confirmation text follows the choice, so keep it.
-      choice.checked = true;
-      form.hidden = true;
-      done.hidden = false;
-      done.focus();
     } catch {
       showFormError("That didn't go through. Please try again, or sign up at the front desk.");
     } finally {
@@ -129,4 +173,10 @@ if (form && done) {
       button.replaceChildren(...label);
     }
   });
+
+  // Someone who refreshed the page while paying picks up where they were, even after the deadline.
+  if (!resumeCheckout(finish) && isClosed()) {
+    form.hidden = true;
+    document.querySelector<HTMLElement>("#join .closed")!.hidden = false;
+  }
 }

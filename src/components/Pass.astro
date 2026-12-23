@@ -1,0 +1,17 @@
+---
+/** The offer as a pass with a tear-off price, which is stamped once it's paid. */
+interface Props {
+  isPaid?: boolean;
+}
+const { isPaid } = Astro.props;
+---
+
+<div class="pass">
+  <div class="pass-main">
+    <svg viewBox="314 235 160 283" aria-hidden="true"><use href="#bolt"></use></svg>
+    <p>The Inferno</p>
+    <p class="pass-name">14 DAY EXPERIENCE</p>
+    <p>Two weeks of heat to start your new year</p>
+  </div>
+  <p class="pass-price">{isPaid ? <strong class="stamp">PAID</strong> : <Fragment><span>$</span>98</Fragment>}</p>
+</div>
