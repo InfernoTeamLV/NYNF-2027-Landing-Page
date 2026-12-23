@@ -1,0 +1,57 @@
+---
+import BoltSprite from "../components/BoltSprite.astro";
+import Footer from "../components/Footer.astro";
+import Friends from "../components/Friends.astro";
+import Hero from "../components/Hero.astro";
+import SignUp from "../components/SignUp.astro";
+import Tickets from "../components/Tickets.astro";
+import Week from "../components/Week.astro";
+import { description, title } from "../config/site";
+import Base from "../layouts/Base.astro";
+---
+
+<Base title={title} description={description}>
+  <BoltSprite />
+  <main id="main" tabindex="-1">
+    <Hero />
+    <Week
+      name="BURN"
+      dates="Week 1, Jan 4th to 10th"
+      goal="4 stamps"
+      stamps={4}
+      photo="burn"
+      photoAlt="A full class in side planks, each person raising a dumbbell, under warm red light"
+      photoPlaceholder="Photo: class in the heat"
+    >
+      Take a class, get that day stamped on your card. One stamp per day, even if you take two.
+    </Week>
+    <Week
+      name="TRANSFORM"
+      dates="Week 2, Jan 11th to 17th"
+      goal="8 total"
+      stamps={8}
+      photo="transform"
+      photoAlt="Two people sharing a high five in front of the studio lockers"
+      photoPlaceholder="Photo: high five"
+      photoSide="left"
+    >
+      Go somewhere new. A time slot or class you've never taken earns 2 raffle tickets, up to 3 times. Always at 6 AM?
+      Try a 5:30 PM. Never done Cycle or TNT? This is the week.
+    </Week>
+    <Week
+      name="LOVE"
+      dates="Week 3, Jan 18th to 24th"
+      goal="12 total: Finisher"
+      stamps={12}
+      photo="love"
+      photoAlt="Five people smiling for a group selfie after class"
+      photoPlaceholder="Photo: the group after class"
+    >
+      Missed days? Make them up with extra ones. What counts is 12 stamps by Sunday, January 24th.
+    </Week>
+    <Tickets />
+    <Friends />
+    <SignUp />
+  </main>
+  <Footer />
+</Base>

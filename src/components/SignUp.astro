@@ -1,0 +1,223 @@
+---
+import { directionsUrl } from "../config/site";
+
+// The preview shows the whole form but sends nothing.
+const isDemo = import.meta.env.PUBLIC_DEMO === "true";
+
+const choices = [
+  { value: "member", label: "Member", detail: "Join free" },
+  { value: "non-member", label: "Non-member", detail: "14 days for $98" },
+];
+
+const fields = [
+  { id: "first", label: "First name", type: "text", autocomplete: "given-name", half: true },
+  { id: "last", label: "Last name", type: "text", autocomplete: "family-name", half: true },
+  { id: "email", label: "Email", type: "email", autocomplete: "email", half: false },
+  { id: "phone", label: "Phone", type: "tel", autocomplete: "tel", half: false },
+] as const;
+
+/** The carriers' required details, shown with every request to text someone. */
+const textTerms = "Message frequency varies. Message and data rates may apply. Reply HELP for help or STOP to opt out.";
+
+const offers = {
+  title: "Offers and event texts",
+  text: "By checking this box, I consent to receive marketing and promotional text messages from INFERNO Hot Pilates and Cyclone Las Vegas, including special offers, promotions, events, and new class or product updates.",
+};
+
+/** Both optional, with the terms once below them. */
+const memberTexts = [
+  {
+    id: "texts",
+    title: "Challenge texts",
+    text: "Text me about the challenge. I agree to receive texts from INFERNO Hot Pilates at this number.",
+  },
+  { id: "member_marketing_texts", ...offers },
+];
+
+/** The second step, for people who aren't members. */
+const confirmations = [
+  { id: "local", title: "I live in the Las Vegas area, and I'm new to INFERNO.", text: "", required: true },
+  {
+    id: "service_texts",
+    title: "Appointment and booking texts",
+    text: `By checking this box, I consent to receive non-marketing text messages from INFERNO Hot Pilates and Cyclone Las Vegas about appointments, class bookings, and account updates. ${textTerms}`,
+    required: true,
+  },
+  {
+    id: "marketing_texts",
+    title: offers.title,
+    text: `${offers.text} ${textTerms}`,
+    required: false,
+  },
+];
+---
+
+<section class="signup" aria-labelledby="signup">
+  <svg class="signup-art" viewBox="0 0 900 900" aria-hidden="true">
+    <circle cx="560" cy="300" r="270" fill="#cc1c21"></circle>
+    <circle cx="400" cy="560" r="270" fill="#8f1015" fill-opacity="0.6"></circle>
+    <circle cx="700" cy="570" r="270" fill="#6e0f10" fill-opacity="0.55"></circle>
+  </svg>
+  <div class="wrap signup-row">
+    <div class="signup-text">
+      <h2 id="signup" class="swap">
+        <span class="for-member">MEMBERS<br />JOIN FREE</span>
+        <span class="for-new">NEW HERE?<br />JUMP IN</span>
+      </h2>
+      <div class="swap">
+        <p class="for-member">
+          Sign up here or at the front desk by Sunday, January 3rd. Get your challenge card at your first class on
+          Monday, January 4th.
+        </p>
+        <p class="for-new">
+          Join the challenge with The Inferno 14 Day Experience. It's $98, for anyone brand new to INFERNO who lives in
+          Las Vegas. Sign up by Sunday, January 3rd.
+        </p>
+      </div>
+      <a href={directionsUrl}>Get directions to the studio</a>
+    </div>
+    <div class="signup-panel">
+      <div id="join" class="panel">
+        <form method="post" data-step="1" data-demo={isDemo ? "" : undefined} aria-labelledby="join-title">
+          <fieldset class="tabs">
+            <legend class="sr-only">Are you a member?</legend>
+            {
+              choices.map(({ value, label, detail }) => (
+                <label>
+                  <input
+                    id={`type-${value}`}
+                    type="radio"
+                    name="type"
+                    value={value}
+                    checked={value === "member"}
+                  />
+                  <span class="tab">
+                    <strong>{label}</strong> <span>{detail}</span>
+                  </span>
+                </label>
+              ))
+            }
+          </fieldset>
+          <div class="steps swap">
+            <div class="step step-1">
+              <div>
+                <h2 id="join-title">SAVE YOUR SPOT</h2>
+                <p>Sign up by Sunday, January 3rd.</p>
+              </div>
+              <div class="fields">
+                {
+                  fields.map(({ id, label, type, autocomplete, half }) => (
+                    <div class:list={["field", { half }]}>
+                      <label for={id}>
+                        {label}
+                        <span class="star" aria-hidden="true">*</span>
+                      </label>
+                      <input
+                        id={id}
+                        name={id}
+                        type={type}
+                        autocomplete={autocomplete}
+                        aria-describedby={`${id}-error`}
+                        required
+                      />
+                      <span id={`${id}-error`} class="error" />
+                    </div>
+                  ))
+                }
+              </div>
+              <div class="swap extra">
+                <div class="for-member checks">
+                  {
+                    memberTexts.map(({ id, title, text }) => (
+                      <div class="consent">
+                        <input id={id} name={id} type="checkbox" value="yes" aria-describedby="text-terms" />
+                        <label for={id}>
+                          <strong>{title}</strong>
+                          <span class="fine">{text}</span>
+                        </label>
+                      </div>
+                    ))
+                  }
+                  <p id="text-terms" class="fine">{textTerms}</p>
+                </div>
+                <div class="for-new offer">
+                  <span class="offer-price">$98</span>
+                  <p><strong>The Inferno 14 Day Experience</strong> Two weeks of heat to start your new year.</p>
+                </div>
+              </div>
+              <noscript><p>Online sign-up needs JavaScript. You can also sign up at the front desk.</p></noscript>
+              <p class="error form-error" role="alert"></p>
+              <button class="button button-fire" type="submit" disabled>
+                <span class="swap">
+                  <span class="for-member">Join the challenge</span>
+                  <span class="for-new">Continue</span>
+                </span>
+              </button>
+            </div>
+            <div class="step step-2">
+              <div>
+                <div class="step-title">
+                  <button class="back" type="button" aria-label="Back">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H4M11 4.5 3.5 12l7.5 7.5"></path></svg>
+                  </button>
+                  <h2 id="confirm-title" tabindex="-1">LOCK IT IN</h2>
+                </div>
+                <p>Your 14 days start here.</p>
+              </div>
+              <div class="checks">
+                {
+                  confirmations.map(({ id, title, text, required }) => (
+                    <div class="consent">
+                      <input
+                        id={id}
+                        name={id}
+                        type="checkbox"
+                        value="yes"
+                        aria-required={required ? "true" : undefined}
+                        aria-describedby={required ? `${id}-error` : undefined}
+                      />
+                      <div>
+                        <label for={id}>
+                          <strong>
+                            {title}
+                            {required && <span class="star" aria-hidden="true">*</span>}
+                          </strong>
+                          {text && <span class="fine">{text}</span>}
+                        </label>
+                        {required && <span id={`${id}-error`} class="error" />}
+                      </div>
+                    </div>
+                  ))
+                }
+              </div>
+              <p class="error form-error" role="alert"></p>
+              <button class="button button-fire" type="submit">Join the challenge</button>
+            </div>
+          </div>
+          <div class="trap" aria-hidden="true">
+            <label for="company">Leave this empty</label>
+            <input id="company" name="company" type="text" tabindex="-1" autocomplete="off" />
+          </div>
+        </form>
+        <div class="done" tabindex="-1" hidden>
+          <svg viewBox="314 235 160 283" aria-hidden="true"><use href="#bolt"></use></svg>
+          <div class="done-title swap">
+            <span class="for-member">YOU'RE IN, <span data-name></span></span>
+            <span class="for-new">THANKS, <span data-name></span></span>
+          </div>
+          <div class="swap">
+            <p class="for-member">Get your challenge card at your first class on Monday, January 4th. Bring water.</p>
+            <p class="for-new">
+              We'll contact you about starting your 14 Day Experience. Get your challenge card at your first class.
+            </p>
+          </div>
+          {isDemo && <p class="demo-note">Preview only: nothing was sent or saved.</p>}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import "../scripts/signup";
+</script>

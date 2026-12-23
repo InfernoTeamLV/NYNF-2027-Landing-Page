@@ -1,0 +1,36 @@
+---
+import { Image, Picture } from "astro:assets";
+import logo from "../assets/logo.png";
+import photo from "../assets/photos/hero.jpg";
+---
+
+<section class="hero">
+  <div class="hero-photo">
+    <Picture
+      src={photo}
+      alt=""
+      formats={["avif", "webp"]}
+      widths={[480, 800, 1200, 1600]}
+      sizes="(max-width: 599px) 100vw, (max-width: 879px) 88vw, min(63vw, 1020px)"
+      loading="eager"
+      fetchpriority="high"
+    />
+  </div>
+  <svg class="hero-art" viewBox="0 0 900 900" aria-hidden="true">
+    <circle cx="560" cy="300" r="270" fill="#f42a22"></circle>
+    <circle cx="400" cy="560" r="270" fill="#b8131b"></circle>
+    <circle cx="700" cy="570" r="270" fill="#6e0f10"></circle>
+    <use href="#bolt" transform="translate(-128 -188) scale(1.76)" fill="#140805"></use>
+  </svg>
+  <header class="wrap hero-bar">
+    <Image src={logo} alt="INFERNO Hot Pilates" width={104} height={104} densities={[1, 2, 3]} loading="eager" />
+    <a class="button button-light" href="#join">Join the challenge</a>
+  </header>
+  <div class="wrap hero-body">
+    <h1>New Year<br />New Fire</h1>
+    <div class="hero-row">
+      <p class="lead">21-day challenge<br /><span>Starts on Mon Jan 4th</span> <span>to Sun Jan 24th, 2027</span></p>
+      <a class="button button-fire" href="#join">Join the challenge</a>
+    </div>
+  </div>
+</section>

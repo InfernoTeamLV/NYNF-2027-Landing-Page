@@ -1,0 +1,43 @@
+---
+import { Font } from "astro:assets";
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#140805" />
+    <Font cssVariable="--font-anton" preload />
+    <Font cssVariable="--font-oswald" preload />
+    <Font cssVariable="--font-poppins" />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {
+      Astro.site && (
+        <>
+          <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+          <meta property="og:url" content={new URL(Astro.url.pathname, Astro.site)} />
+          <meta property="og:image" content={new URL("/og.jpg", Astro.site)} />
+          <meta property="og:image:alt" content="New Year New Fire, 21-day challenge" />
+          <meta name="twitter:card" content="summary_large_image" />
+        </>
+      )
+    }
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to main content</a>
+    <slot />
+  </body>
+</html>

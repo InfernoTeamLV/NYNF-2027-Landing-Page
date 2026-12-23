@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-test/
+.astro/
+.wrangler/
+test-results/
+playwright-report/
+
+# Settings and secrets stay out of the repository.
+.env*
+!.env.example
+.dev.vars*
+!.dev.vars.example

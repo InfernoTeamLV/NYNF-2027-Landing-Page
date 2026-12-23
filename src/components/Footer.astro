@@ -1,0 +1,42 @@
+---
+import { Image } from "astro:assets";
+import logo from "../assets/logo.png";
+import { directionsUrl, goodToKnow, socialLinks } from "../config/site";
+---
+
+<footer>
+  <div class="wrap footer-grid">
+    <div class="footer-studio">
+      <Image src={logo} alt="" width={104} height={104} densities={[1, 2, 3]} loading="lazy" />
+      <address>
+        <strong>INFERNO Hot Pilates</strong>
+        <a href={directionsUrl}>9130 W. Russell Rd, Las Vegas</a>
+        <a href="tel:+17022625557">(702) 262-5557</a>
+      </address>
+    </div>
+    <div>
+      <h2>GOOD TO KNOW</h2>
+      <ul role="list">
+        {goodToKnow.map((item) => <li>{item}</li>)}
+      </ul>
+      <p>Questions? Ask the front desk.</p>
+    </div>
+    <div>
+      <h2>FOLLOW US</h2>
+      <ul class="social" role="list">
+        {
+          socialLinks.map(({ name, url, icon }) => (
+            <li>
+              <a href={url}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={icon} />
+                </svg>
+                {name}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+</footer>

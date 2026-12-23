@@ -1,0 +1,16 @@
+---
+interface Props {
+  filled: number;
+}
+const { filled } = Astro.props;
+---
+
+<div class="stamps" role="img" aria-label={`${filled} of 12 stamps`}>
+  {
+    Array.from({ length: 12 }, (_, i) => (
+      <svg class:list={{ empty: i >= filled }} viewBox="306 227 176 299" aria-hidden="true">
+        <use href="#bolt" />
+      </svg>
+    ))
+  }
+</div>

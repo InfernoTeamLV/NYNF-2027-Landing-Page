@@ -1,0 +1,56 @@
+---
+import { Picture } from "astro:assets";
+import type { ImageMetadata } from "astro";
+import Stamps from "./Stamps.astro";
+
+interface Props {
+  name: string;
+  dates: string;
+  goal: string;
+  stamps: number;
+  /** File name, without extension, of a photo in src/assets/photos. */
+  photo?: string;
+  photoAlt?: string;
+  photoPlaceholder?: string;
+  /** Which side the photo sits on when there is room beside the text. */
+  photoSide?: "left" | "right";
+}
+const { name, dates, goal, stamps, photo, photoAlt = "", photoPlaceholder, photoSide = "right" } = Astro.props;
+
+// Dropping burn.jpg or love.jpg into src/assets/photos replaces the placeholder.
+const photos = import.meta.glob<{ default: ImageMetadata }>("../assets/photos/*.{jpg,jpeg,png,webp,avif}", {
+  eager: true,
+});
+const image = Object.entries(photos).find(([path]) => path.split("/").pop()?.split(".")[0] === photo)?.[1].default;
+const id = name.toLowerCase();
+---
+
+<section class:list={["week", `week-${id}`, `photo-${photoSide}`]} aria-labelledby={id}>
+  <div class="week-text">
+    <div class="week-dates">{dates}</div>
+    <h2 id={id}>{name}</h2>
+    <div class="week-goal">
+      <span class="goal">{goal}</span>
+      <span class="goal-text"><slot /></span>
+    </div>
+    <Stamps filled={stamps} />
+  </div>
+  {
+    photo && (
+      <div class="week-photo">
+        {image ? (
+          <Picture
+            src={image}
+            alt={photoAlt}
+            formats={["avif", "webp"]}
+            widths={[400, 640, 880, 1280, 1760]}
+            sizes="(max-width: 879px) 100vw, 44vw"
+            loading="lazy"
+          />
+        ) : (
+          <div class="placeholder">{photoPlaceholder}</div>
+        )}
+      </div>
+    )
+  }
+</section>

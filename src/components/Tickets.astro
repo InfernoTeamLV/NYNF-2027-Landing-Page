@@ -1,0 +1,28 @@
+---
+import { ticketRules } from "../config/site";
+---
+
+<section class="wrap heat" aria-labelledby="heat-check">
+  <div class="heat-text">
+    <h2 id="heat-check">THE HEAT CHECK</h2>
+    <p class="lead">Sunday, January 31st</p>
+    <p>Everyone's benchmark class and the raffle drawing. Bring your card. Prizes announced soon.</p>
+    <p>Finishers get 5 raffle tickets, a spot on the finisher wall and a shout-out in the studio.</p>
+  </div>
+  <div class="heat-tickets">
+    <h3>How you earn raffle tickets</h3>
+    <ul role="list">
+      {
+        ticketRules.map(({ tickets, rule }) => (
+          <li>
+            <span class="count">
+              {tickets}
+              <span class="sr-only">{tickets === 1 ? " ticket: " : " tickets: "}</span>
+            </span>
+            <span>{rule}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>
