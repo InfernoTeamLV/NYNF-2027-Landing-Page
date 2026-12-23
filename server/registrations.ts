@@ -26,12 +26,18 @@ export interface Registration {
   stateAt: number;
   attempts: number;
   saleId?: number;
+  /** When staff confirmed the payment by hand. These have no saleId. */
+  confirmedAt?: number;
+  /** Who confirmed it, by their username on /login. */
+  confirmedBy?: string;
   /** Paid after the challenge closed, so it can't be enrolled. */
   isLate?: boolean;
   /** A purchase that might be theirs is waiting for staff. */
   inReview?: boolean;
   replacedBy?: string;
 }
+
+export const isPaid = ({ saleId, confirmedAt }: Registration) => saleId !== undefined || confirmedAt !== undefined;
 
 const hex = (bytes: ArrayBuffer) => Buffer.from(bytes).toString("hex");
 export const sha256 = async (text: string) =>

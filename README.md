@@ -2,7 +2,7 @@
 
 Landing page and sign-up for the INFERNO Hot Pilates 21-day challenge. Astro builds the page to plain HTML and CSS with a small script for the form. Netlify Functions check sign-ups, verify Mindbody payments and pass people to Coach Engine.
 
-**Status:** the code is complete and tested against stand-ins. It has never talked to the real Mindbody or Coach Engine, so payment isn't live-verified. Until the Mindbody settings exist, members can sign up and non-members are sent to the front desk.
+**Status:** the code is complete and tested against stand-ins. It has never talked to the real Mindbody or Coach Engine. The plan is to launch with staff confirming each payment on `/login` (`PAYMENTS_ENABLED=staff`), and to switch to automatic checks (`true`) later. Until `PAYMENTS_ENABLED` is set, members can sign up and non-members are sent to the front desk.
 
 | Read this | For |
 | --- | --- |
@@ -18,7 +18,7 @@ Needs Node 22.23.4 or newer. `.node-version` pins the version that Netlify uses.
     npm run dev             # work on it locally
     npm run build           # check types and build into dist/
 
-With `PUBLIC_DEMO=true`, the payment step has buttons for each outcome: payment works, sign-ups close first, paid after the deadline, still pending, needs a review, expired. A cancelled or declined card keeps showing "Waiting for your payment", because Mindbody sends nothing in that case. The demo runs in the browser only and is left out of normal builds. The server has no switch that skips payment verification.
+With `PUBLIC_DEMO=true`, the payment step works as it does when staff confirm payments, with buttons for each outcome: confirmed, still pending, sign-ups close first, expired. The demo runs in the browser only and is left out of normal builds. The server never enrolls a non-member until Mindbody or staff confirm the payment.
 
 ## Test it
 
@@ -49,7 +49,8 @@ Tests don't read your settings, so they can't reach a real workflow.
 | `POST /api/signup` | Takes a sign-up. Limited to 10 a minute per visitor |
 | `POST /api/registration-status` | Tells one browser how its sign-up is doing, by a random token. Returns no personal details |
 | `HEAD, POST /api/mindbody-webhook` | Takes Mindbody's signed sale notifications |
-| `/review` | Staff page for purchases that need a person. Behind a password, limited to 20 requests a minute per visitor |
+| `/staff-alert.html` | An empty page with the Netlify form that emails staff |
+| `/login` | Staff page, for seeing every sign-up, confirming payments and for purchases that need a person. Only for the people in `STAFF_LOGINS`. Limited to 20 requests a minute per visitor |
 | Every 15 minutes | Retries, looks for missed sales and deletes old details |
 
 ## Settings
@@ -60,10 +61,10 @@ Netlify reads the build command (`npm run build`) and publish folder (`dist`) fr
 | --- | --- | --- |
 | `SITE_URL` | Builds | Link previews. The full public address, with https:// |
 | `SIGNUP_WEBHOOK` | Functions, secret | All sign-ups. The inbound link of NYNF-00 |
-| `REVIEW_PASSWORD` | Functions, secret | The staff page. At least 16 characters |
-| `ALERT_WEBHOOK` | Functions, secret | Optional note when a purchase needs a look |
-| `PAYMENTS_ENABLED` | Functions | `true` opens non-member sign-ups. Set it last |
-| `MINDBODY_API_KEY`, `MINDBODY_SITE_ID`, `MINDBODY_SERVICE_ID`, `MINDBODY_STAFF_USERNAME`, `MINDBODY_STAFF_PASSWORD`, `MINDBODY_WEBHOOK_SIGNATURE_KEY` | Functions, secret | Payment verification. All six are required |
+| `STAFF_LOGINS` | Functions, secret | The staff page. One `username:temporary-password` per person, separated by commas. Each password has at least 16 characters, without spaces or commas, and is replaced at the first login |
+| `ALERT_WEBHOOK` | Functions, secret | Optional second place for staff alerts, besides email |
+| `PAYMENTS_ENABLED` | Functions | `staff` opens non-member sign-ups, and staff confirm each payment on `/login`. `true` checks payments with Mindbody instead. Set it last |
+| `MINDBODY_API_KEY`, `MINDBODY_SITE_ID`, `MINDBODY_SERVICE_ID`, `MINDBODY_STAFF_USERNAME`, `MINDBODY_STAFF_PASSWORD`, `MINDBODY_WEBHOOK_SIGNATURE_KEY` | Functions, secret | Automatic payment checks only (`true`). All six are required |
 
 Set them for Production only, and never set `PUBLIC_DEMO` online. Changes need a new deploy.
 
@@ -71,9 +72,11 @@ Anyone with a Coach Engine webhook link can add contacts. Never commit one or pu
 
 ## Known limitations
 
+- Alert emails go through Netlify Forms, whose spam filter can hold one back. `/login` is the complete list. Netlify keeps a copy of each alert, with the person's name, phone and email, until someone deletes it.
 - Membership is self-reported. Nothing checks it against Mindbody.
-- Mindbody's checkout opens outside the form and doesn't return a reference to us, so purchases are matched by email, phone and name. Unclear ones wait for staff on `/review`.
-- A declined or abandoned payment sends no signal. The person sees "Waiting for your payment" and can open checkout again.
+- Mindbody's checkout opens outside the form and doesn't return a reference to us, so purchases are matched by email, phone and name. Unclear ones wait for staff on `/login`.
+- A declined or abandoned payment sends no signal. The person can open checkout again.
+- While staff confirm payments, nobody is enrolled until someone opens `/login`, and the site can't tell if staff confirmed the wrong person.
 - A refund after enrollment changes nothing here. Staff remove the person from the workflows.
 - When Coach Engine doesn't answer, nobody can know if it received the sign-up. Those wait for staff instead of risking a second enrollment.
 - `npm audit` lists warnings in build-only packages under Astro. They don't run on the live site. Don't use `npm audit fix --force`, which changes major versions.

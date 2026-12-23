@@ -50,7 +50,8 @@ export const testContext = (port?: number) => {
     campaign: { ...current, closesAt: Date.now() + 24 * 60 * 60 * 1000 },
     settings: {
       signupWebhook: port ? `http://127.0.0.1:${port}/challenge` : undefined,
-      reviewPassword: "a-long-test-password",
+      staffLogins: new Map([["jordan", "a-long-test-password"], ["casey", "another-long-password"]]),
+      staffConfirms: false,
       mindbody: { apiKey: "k", siteId, serviceId, staffUsername: "u", staffPassword: "p", signatureKey },
     },
   };

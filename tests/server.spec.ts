@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { consentOption, signUp } from "../functions/api/signup";
 import { current } from "../server/campaign";
 import { studioTime, type Client, type Sale } from "../server/mindbody";
@@ -22,6 +25,7 @@ const setUp = async () => {
   const kit = testContext(engine.port);
   const { context, store, mindbody } = kit;
 
+  const later: Array<Promise<unknown>> = [];
   const post = (body: unknown, headers: Record<string, string> = {}) =>
     signUp({
       request: new Request(`${site}/api/signup`, {
@@ -30,7 +34,7 @@ const setUp = async () => {
         body: typeof body === "string" ? body : JSON.stringify(body),
       }),
       ...context,
-    });
+    }, (work) => later.push(work));
   /** Signs up a non-member and returns the token that their browser keeps. */
   const start = async (changes: object = {}): Promise<string> =>
     (await (await post({ ...visitor, ...changes })).json()).token;
@@ -93,17 +97,27 @@ const setUp = async () => {
       await store.replace(key, { ...registration, ...changes }, entry!.etag);
     }
   };
-  const staff = async (fields?: Record<string, string>, password = "a-long-test-password", origin = site) => {
-    const headers: Record<string, string> = {
-      authorization: `Basic ${Buffer.from(`staff:${password}`).toString("base64")}`,
-      origin,
-    };
+  /** Sends a request to /login, the way a browser that holds these cookies does. */
+  const visit = async (fields?: Record<string, string>, cookie = "", origin = site) => {
+    const headers: Record<string, string> = { origin, cookie };
     const init = fields ? { method: "POST", headers, body: new URLSearchParams(fields).toString() } : { headers };
-    const answer = await review(new Request(`${site}/review`, init), context);
-    return { status: answer.status, text: await answer.text() };
+    const answer = await review(new Request(`${site}/login`, init), context);
+    return { status: answer.status, cookie: answer.headers.get("set-cookie") ?? "", text: await answer.text() };
   };
+  const cookieFrom = ({ cookie }: { cookie: string }) => cookie.split(";")[0]!;
+  const chosen = "a-chosen-password";
+  /** Logs in the way staff do: with their own password, after choosing one at the first login. */
+  const logIn = async (username = "jordan") => {
+    const own = await visit({ action: "login", username, password: chosen });
+    if (own.status === 303) return cookieFrom(own);
+    const password = context.settings.staffLogins.get(username) ?? "";
+    const temporary = cookieFrom(await visit({ action: "login", username, password }));
+    return cookieFrom(await visit({ action: "choose", password: chosen, again: chosen }, temporary));
+  };
+  const staff = async (fields?: Record<string, string>, username?: string) =>
+    visit(fields, await logIn(username));
   const tick = (lookForMissedSales = false) => upkeep(context, { lookForMissedSales });
-  return { ...kit, engine, post, start, ask, sell, notify, buy, purchase, age, staff, tick };
+  return { ...kit, engine, later, post, start, ask, sell, notify, buy, purchase, age, visit, cookieFrom, logIn, staff, tick };
 };
 
 test.describe("signing up", () => {
@@ -364,6 +378,81 @@ test.describe("paying", () => {
   });
 });
 
+test.describe("payments that staff confirm", () => {
+  const setUpStaff = async () => {
+    const kit = await setUp();
+    kit.context.settings.mindbody = undefined;
+    kit.context.settings.staffConfirms = true;
+    const idOf = async (email: string) =>
+      (await listRegistrations(kit.store)).find(({ state, entry }) => state === "unpaid" && entry.email === email)!.id;
+    return { ...kit, idOf };
+  };
+
+  test("are switched on by one setting, and need a staff login", () => {
+    const read = (all: Record<string, string>) => readSettings((name) => all[name]);
+    const on = read({ PAYMENTS_ENABLED: "staff", STAFF_LOGINS: "jordan:a-long-test-password" });
+    expect([on.staffConfirms, on.mindbody]).toEqual([true, undefined]);
+    expect(read({ PAYMENTS_ENABLED: "staff", STAFF_LOGINS: "jordan:short" }).staffConfirms).toBe(false);
+    expect(read({ PAYMENTS_ENABLED: "staff" }).staffConfirms).toBe(false);
+    expect(read({ PAYMENTS_ENABLED: "true", STAFF_LOGINS: "jordan:a-long-test-password" }).staffConfirms).toBe(false);
+  });
+
+  test("send someone to Coach Engine once, and only after staff confirm", async () => {
+    const { post, start, ask, staff, engine, idOf, tick } = await setUpStaff();
+    expect(await (await post(visitor)).json()).toMatchObject({ state: "awaiting_payment", staffConfirms: true });
+    const token = await start();
+    const other = await start({ first_name: "Sam", email: "sam@example.com", phone: "7025550199" });
+    await tick(true);
+    expect(engine.received).toEqual([]);
+
+    const id = await idOf("dana@example.com");
+    expect((await staff({ action: "paid", id })).text).toContain("Tick the box first");
+    expect(await ask(token)).toBe("awaiting_payment");
+    const answers = await Promise.all([1, 2].map(() => staff({ action: "paid", id, seen: "yes" })));
+    expect(answers.filter(({ text }) => text.includes("Dana Reyes is in Coach Engine"))).toHaveLength(1);
+    await staff({ action: "paid", id, seen: "yes" });
+    await tick(true);
+    expect(engine.received).toEqual([expect.objectContaining({ type: "non-member", email: "dana@example.com" })]);
+    expect([await ask(token), await ask(other)]).toEqual(["enrolled", "awaiting_payment"]);
+    // They can't be talked into paying again.
+    expect((await post(visitor)).status).toBe(409);
+    const { text } = await staff();
+    expect(text.indexOf("sam@example.com")).toBeLessThan(text.indexOf("<h2>Confirmed"));
+    expect(text.indexOf("dana@example.com")).toBeGreaterThan(text.indexOf("<h2>Confirmed"));
+    expect(text).toContain("by jordan. In Coach Engine.");
+  });
+
+  test("still count after the deadline, for people who paid before it", async () => {
+    const { start, ask, staff, context, idOf, post } = await setUpStaff();
+    const token = await start();
+    context.campaign = { ...context.campaign, closesAt: Date.now() - 1_000 };
+    expect(await ask(token)).toBe("closed");
+    expect((await post(visitor)).status).toBe(410);
+    await staff({ action: "paid", id: await idOf("dana@example.com"), seen: "yes" });
+    expect(await ask(token)).toBe("enrolled");
+  });
+
+  test("are kept and sent later when Coach Engine is down", async () => {
+    const { start, ask, staff, engine, idOf, tick } = await setUpStaff();
+    const token = await start();
+    engine.answer = 503;
+    const id = await idOf("dana@example.com");
+    expect((await staff({ action: "paid", id, seen: "yes" })).text).toContain("payment is confirmed, but");
+    expect(await ask(token)).toBe("paid");
+    engine.answer = 200;
+    await tick();
+    expect(engine.received).toHaveLength(1);
+  });
+
+  test("can't be confirmed by hand in automatic mode", async () => {
+    const { start, ask, staff, store } = await setUp();
+    const token = await start();
+    const [{ id }] = (await listRegistrations(store)) as [Registration];
+    await staff({ action: "paid", id, seen: "yes" });
+    expect(await ask(token)).toBe("awaiting_payment");
+  });
+});
+
 test.describe("recovering", () => {
   test("checks again when Mindbody is slow or down", async () => {
     const { start, ask, sell, notify, tick, mindbody } = await setUp();
@@ -450,14 +539,157 @@ test.describe("recovering", () => {
   });
 });
 
+test.describe("alerts", () => {
+  /** Stands in for Netlify Forms, which emails what it gets. */
+  const withForm = async () => {
+    const kit = await setUp();
+    const emails: URLSearchParams[] = [];
+    const form = createServer(async (request, response) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk);
+      emails.push(new URLSearchParams(Buffer.concat(chunks).toString()));
+      response.writeHead(request.url === "/staff-alert.html" ? 200 : 404).end();
+    });
+    await new Promise<void>((resolve) => form.listen(0, "127.0.0.1", resolve));
+    form.unref();
+    kit.context.siteUrl = `http://127.0.0.1:${(form.address() as AddressInfo).port}`;
+    return { ...kit, emails, form };
+  };
+
+  test("tell staff who signed up, once, and keep the details out of the webhook", async () => {
+    const { post, start, later, emails, context, engine } = await withForm();
+    context.settings.staffConfirms = true;
+    context.settings.alertWebhook = `http://127.0.0.1:${engine.port}/alert`;
+    await post(member);
+    await post(member);
+    await start();
+    await start();
+    await Promise.all(later);
+    const details = "Name: Dana Reyes\nPhone: +17025550142\nEmail: dana@example.com";
+    const messages = emails.map((email) => email.get("message"));
+    expect(messages.sort()).toEqual([
+      `A member signed up.\n${details}\n${context.siteUrl}/login`,
+      `A non-member filled in the form. Look for their payment in Mindbody, then confirm it.\n${details}\n${context.siteUrl}/login`,
+    ]);
+    expect(emails[0]!.get("form-name")).toBe("staff-alert");
+    const notes = engine.received.filter(({ message }) => message);
+    expect(notes).toHaveLength(2);
+    expect(JSON.stringify(notes)).not.toMatch(/dana|reyes|555/i);
+    const page = await readFile("public/staff-alert.html", "utf8");
+    for (const name of ["staff-alert", "subject", "message"]) expect(page).toContain(`name="${name}"`);
+  });
+
+  test("never get in the way of a sign-up", async () => {
+    const { post, later, form, engine } = await withForm();
+    form.close();
+    form.closeAllConnections();
+    expect(await (await post(member)).json()).toEqual({ state: "enrolled" });
+    await Promise.all(later);
+    expect(engine.received).toHaveLength(1);
+  });
+});
+
 test.describe("staff review", () => {
-  test("needs the password, and its own page for changes", async () => {
-    const { staff, context } = await setUp();
-    expect((await staff()).status).toBe(200);
-    expect((await staff(undefined, "wrong")).status).toBe(401);
-    expect((await staff({ action: "dismiss", sale: "1" }, undefined, "https://elsewhere.example")).status).toBe(403);
-    context.settings.reviewPassword = "short";
-    expect((await staff(undefined, "short")).status).toBe(503);
+  test("shows members, and whether Coach Engine has them", async () => {
+    const { post, staff, engine } = await setUp();
+    await post(member);
+    engine.answer = 500;
+    await post({ ...member, first_name: "Sam", email: "sam@example.com" });
+    const { text } = await staff();
+    expect(text).toContain("Members (2)");
+    expect(text).toMatch(/dana@example\.com[^<]*<br>In Coach Engine\./);
+    expect(text).toMatch(/sam@example\.com[^<]*<br>Not in Coach Engine yet/);
+  });
+
+  test("lets in only the people on the list", async () => {
+    const { visit, logIn, post } = await setUp();
+    await post(member);
+    const out = await visit();
+    expect(out.text).toContain("Staff login");
+    expect(out.text).not.toContain("dana");
+
+    const wrong = [
+      await visit({ action: "login", username: "jordan", password: "wrong" }),
+      await visit({ action: "login", username: "jordan", password: "another-long-password" }),
+      await visit({ action: "login", username: "someone", password: "a-long-test-password" }),
+      await visit({ action: "login", username: "someone", password: "" }),
+      await visit({ action: "login" }),
+    ];
+    for (const { status, cookie, text } of wrong) expect([status, cookie, text]).toEqual([401, "", wrong[0]!.text]);
+
+    const right = await visit({ action: "login", username: " Jordan ", password: "a-long-test-password" });
+    expect(right.status).toBe(303);
+    for (const part of ["Secure", "HttpOnly", "SameSite=Lax"]) expect(right.cookie).toContain(part);
+    expect((await visit(undefined, await logIn())).text).toContain("dana@example.com");
+    expect((await visit(undefined, await logIn("casey"))).text).toContain("dana@example.com");
+  });
+
+  test("ends a session when it's forged, old, logged out or no longer allowed", async () => {
+    const { visit, logIn, context } = await setUp();
+    await logIn("casey");
+    const cookie = await logIn();
+    const isIn = async (value: string) => !(await visit(undefined, value)).text.includes("<h1>Staff login");
+    expect(await isIn(cookie)).toBe(true);
+    expect(await isIn(cookie.replace("jordan", "casey"))).toBe(false);
+    expect(await isIn(cookie.replace(/\.\d+\./, ".9999999999999."))).toBe(false);
+    expect(await isIn("__Host-staff=jordan.9999999999999.")).toBe(false);
+    expect((await visit({ action: "logout" }, cookie)).cookie).toContain("Max-Age=0");
+    expect((await visit({ action: "dismiss", sale: "1" })).status).toBe(401);
+    expect((await visit({ action: "dismiss", sale: "1" }, cookie, "https://elsewhere.example")).status).toBe(403);
+
+    const now = Date.now;
+    Date.now = () => now() + 13 * 60 * 60_000;
+    try {
+      expect(await isIn(cookie)).toBe(false);
+    } finally {
+      Date.now = now;
+    }
+    context.settings.staffLogins = new Map([["jordan", "a-new-long-password"]]);
+    expect(await isIn(cookie)).toBe(false);
+    context.settings.staffLogins = new Map();
+    expect((await visit(undefined, cookie)).status).toBe(503);
+  });
+
+  test("makes everyone replace the temporary password before they see anything", async () => {
+    const { visit, cookieFrom, post, store, context } = await setUp();
+    await post(member);
+    const login = (password: string) => visit({ action: "login", username: "jordan", password });
+    const temporary = cookieFrom(await login("a-long-test-password"));
+    const first = await visit(undefined, temporary);
+    expect(first.text).toContain("Choose your password");
+    expect(first.text).not.toContain("dana");
+    expect((await visit({ action: "dismiss", sale: "1" }, temporary)).text).toContain("Choose your password");
+
+    for (const [password, again, message] of [
+      ["short", "short", "at least 12"],
+      ["my-own-password", "my-own-pasword", "aren't the same"],
+      ["a-long-test-password", "a-long-test-password", "different one"],
+    ] as const) {
+      const answer = await visit({ action: "choose", password, again }, temporary);
+      expect([answer.status, answer.cookie]).toEqual([400, ""]);
+      expect(answer.text).toContain(message);
+    }
+    const saved = await visit({ action: "choose", password: "my-own-password", again: "my-own-password" }, temporary);
+    expect((await visit(undefined, cookieFrom(saved))).text).toContain("dana@example.com");
+    // The temporary password and its session are worthless now, also for choosing yet another password.
+    expect((await login("a-long-test-password")).status).toBe(401);
+    expect((await visit({ action: "choose", password: "someone-elses-one", again: "someone-elses-one" }, temporary)).status).toBe(401);
+    expect((await login("my-own-password")).status).toBe(303);
+    expect(JSON.stringify([...store.entries])).not.toMatch(/my-own-password|a-long-test-password/);
+
+    // A new temporary password resets a forgotten one.
+    context.settings.staffLogins = new Map([["jordan", "a-new-long-password"]]);
+    expect((await login("my-own-password")).status).toBe(401);
+    expect((await visit(undefined, cookieFrom(await login("a-new-long-password")))).text).toContain("Choose your password");
+  });
+
+  test("reads logins from the settings, and skips weak ones", () => {
+    const read = (text: string) => [...readSettings((name) => (name === "STAFF_LOGINS" ? text : undefined)).staffLogins];
+    expect(read("Jordan: a-long:test-password ,casey:another-long-password,\n")).toEqual([
+      ["jordan", "a-long:test-password"],
+      ["casey", "another-long-password"],
+    ]);
+    expect(read("jordan:short, a-long-test-password, :a-long-test-password")).toEqual([]);
   });
 
   test("matches a purchase that was made with other details", async () => {

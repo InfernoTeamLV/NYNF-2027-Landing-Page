@@ -11,10 +11,13 @@ interface Checkout {
   /** What to type at checkout. Kept in this tab only, and never sent back. */
   person: Record<"name" | "email" | "phone", string>;
   firstName: string;
+  /** Staff confirm the payment by hand, which can take a day, so the page doesn't ask people to wait for it. */
+  staffConfirms: boolean;
 }
 
 const storageKey = "checkout";
 const pollEvery = 4_000;
+const pollEveryForStaff = 60_000;
 const delayedAfter = 10 * 60_000;
 const stopAfter = 60 * 60_000;
 
@@ -68,6 +71,7 @@ const askStatus = async (token: string): Promise<string | undefined> => {
 
 const watch = (checkout: Checkout, finish: Finish) => {
   const started = Date.now();
+  const every = checkout.staffConfirms && import.meta.env.PUBLIC_DEMO !== "true" ? pollEveryForStaff : pollEvery;
   clearTimeout(timer);
 
   const check = async () => {
@@ -90,13 +94,14 @@ const watch = (checkout: Checkout, finish: Finish) => {
     // Someone who went back to change their details isn't interrupted, unless their payment came in.
     if (state && (settled.includes(state) || (current() && ["expired", "closed"].includes(state)))) show(state);
     else if (Date.now() - started > delayedAfter && current() === "waiting") show("delayed");
-    if (!isOver && Date.now() - started < stopAfter) timer = window.setTimeout(check, pollEvery);
+    if (!isOver && Date.now() - started < stopAfter) timer = window.setTimeout(check, every);
   };
   timer = window.setTimeout(check, 0);
 };
 
-const open = (checkout: Checkout, state: "ready" | "waiting", finish: Finish) => {
+const open = (checkout: Checkout, isStarted: boolean, finish: Finish) => {
   if (!form) return;
+  const waiting = checkout.staffConfirms ? "unconfirmed" : "waiting";
   form.querySelectorAll<HTMLElement>("[data-person]").forEach((element) => {
     element.textContent = checkout.person[element.dataset.person as keyof Checkout["person"]];
   });
@@ -110,11 +115,11 @@ const open = (checkout: Checkout, state: "ready" | "waiting", finish: Finish) =>
         return;
       }
       if (import.meta.env.PUBLIC_DEMO !== "true" && openWindow(checkout.checkoutUrl)) event.preventDefault();
-      show("waiting");
+      show(waiting);
       watch(checkout, finish);
     };
   }
-  show(state);
+  show(isStarted ? waiting : "ready");
   if (import.meta.env.PUBLIC_DEMO === "true") void import("./demo").then((demo) => demo.addOutcomes(form));
   // They may pay from another tab or device, so watch from the start.
   watch(checkout, finish);
@@ -126,7 +131,7 @@ export const openCheckout = (checkout: Checkout, finish: Finish) => {
   } catch {
     // Storage can be blocked. Everything works, except picking up after a refresh.
   }
-  open(checkout, "ready", finish);
+  open(checkout, false, finish);
 };
 
 /** Picks up after a refresh. False when there's nothing to pick up. */
@@ -139,6 +144,6 @@ export const resumeCheckout = (finish: Finish): boolean => {
   }
   if (!checkout) return false;
   document.querySelector<HTMLInputElement>("#type-non-member")!.checked = true;
-  open(checkout, "waiting", finish);
+  open(checkout, true, finish);
   return true;
 };

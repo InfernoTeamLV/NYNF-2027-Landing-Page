@@ -6,7 +6,7 @@ Nothing here is ticked, because none of it has been verified on live accounts.
 
 - [ ] `SITE_URL` is the final address
 - [ ] `SIGNUP_WEBHOOK` is set, marked as secret, scope Functions
-- [ ] `REVIEW_PASSWORD` is set, random, at least 16 characters
+- [ ] `STAFF_LOGINS` is set, with one login per person and a random temporary password of at least 16 characters for each
 - [ ] `PUBLIC_DEMO` is **not** set anywhere on Netlify
 - [ ] Deploy previews have none of the secrets
 - [ ] All functions show in Netlify: signup, registration-status, mindbody-webhook, review, upkeep (scheduled)
@@ -28,7 +28,16 @@ Nothing here is ticked, because none of it has been verified on live accounts.
 - [ ] A test contact **with** consent keeps it after an entry with an empty value
 - [ ] A member entry never sets marketing consent
 
-## Mindbody
+## Staff-confirmed payments (`PAYMENTS_ENABLED=staff`)
+
+- [ ] The owner agrees, and someone is named to check payments every day through January 4th
+- [ ] That person can see a client's purchases in Mindbody
+- [ ] They have the `/login` address and a temporary password, and chose their own at the first login on the live site
+- [ ] Form detection is on, and a test sign-up sends an alert email to everyone who should get one
+- [ ] `PAYMENTS_ENABLED=staff` is set last
+
+## Mindbody, for automatic checks only
+
 
 - [ ] The live API key and site activation are approved
 - [ ] API costs are confirmed with Mindbody
@@ -44,9 +53,10 @@ Nothing here is ticked, because none of it has been verified on live accounts.
 This needs the owner's go-ahead. It's a real charge and it sends real messages.
 
 - [ ] One non-member sign-up and $98 purchase with details that you control
-- [ ] The page changes to "You're in" by itself
+- [ ] With `staff`: they show on `/login`, and nothing is sent until staff press the button
+- [ ] With `true`: the page changes to "You're in" by itself
 - [ ] The person is in NYNF-01 and 14DAY-01, once each
-- [ ] The payment type name was recognized, and the sale didn't go to `/review`
+- [ ] With `true`: the payment type name was recognized, and the sale didn't go to `/login`
 - [ ] A purchase without the form stays out of the challenge
 - [ ] The test charge is refunded and the test contact removed
 
@@ -55,8 +65,9 @@ If any of these fail, unset `PAYMENTS_ENABLED` and deploy. Non-members then see 
 ## Security
 
 - [ ] No webhook link, key or password is in Git, the page source or the logs
-- [ ] A notification without a valid signature gets 401
-- [ ] `/review` asks for the password
+- [ ] With `true`: a notification without a valid signature gets 401
+- [ ] `/login` turns away a wrong password and a username that is not on the list, and `/review` does not exist
+- [ ] Someone will delete the `staff-alert` submissions in Netlify after the campaign
 - [ ] The studio agrees with how long details are kept (7 days unpaid, 30 days finished)
 
 ## The page
@@ -67,7 +78,7 @@ If any of these fail, unset `PAYMENTS_ENABLED` and deploy. Non-members then see 
 
 ## Every day during the campaign
 
-- [ ] Someone is named to open `/review` once a day, and on January 3rd and 4th more often
+- [ ] Someone is named to open `/login` once a day, and on January 3rd and 4th more often
 - [ ] The front desk knows how to find a Mindbody sale number and look someone up in Coach Engine
 - [ ] The front desk knows what to tell someone who paid after the deadline: they have the 14 Day Experience, but not the challenge
 - [ ] The front desk knows the refund and eligibility rules. The site doesn't state any

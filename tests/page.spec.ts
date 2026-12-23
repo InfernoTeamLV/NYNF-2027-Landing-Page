@@ -1,7 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { signUp } from "../functions/api/signup";
 import { studioTime } from "../server/mindbody";
+import { review } from "../server/review";
 import { processSale, recordSale } from "../server/purchases";
 import { status } from "../server/status";
 import { coachEngine } from "./coach-engine";
@@ -90,7 +93,7 @@ const runServer = async (page: Page) => {
       );
       await route.fulfill({ status: answer.status, body: await answer.text(), contentType: "application/json" });
     });
-  await handle("/api/signup", (request) => signUp({ request, ...kit.context }));
+  await handle("/api/signup", (request) => signUp({ request, ...kit.context }, () => {}));
   await handle("/api/registration-status", (request) => status(request, kit.store, kit.context.campaign.closesAt));
   /** Dana pays. `changes` can make it a sale that doesn't check out. */
   const pay = async (changes: object = {}) => {
@@ -215,6 +218,69 @@ test("goes back from payment, and picks up after a refresh", async ({ page }) =>
   await expect(page.getByRole("link", { name: "Open checkout again" })).toBeVisible();
   await pay();
   await expect(page.getByText("YOU'RE IN, DANA")).toBeVisible({ timeout: 10_000 });
+});
+
+test("lets someone leave while staff confirm the payment", async ({ page }) => {
+  const { context, engine } = await runServer(page);
+  context.settings.mindbody = undefined;
+  context.settings.staffConfirms = true;
+  const height = () => page.locator("#join").evaluate((element) => (element as HTMLElement).offsetHeight);
+  const size = await height();
+  await startCheckout(page);
+  await expect(payLink(page)).toBeVisible();
+  const opened = page.waitForEvent("popup");
+  await payLink(page).click();
+  await opened;
+  await expect(page.getByText("you can close this page").filter({ visible: true })).toBeVisible();
+  await expect(page.locator('[data-screen="unconfirmed"]')).toHaveCSS("opacity", "1");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(await height()).toBe(size);
+  await page.reload();
+  await expect(page.getByText("you can close this page").filter({ visible: true })).toBeVisible();
+  expect(engine.received).toEqual([]);
+
+  // Staff log in and confirm it in their own tab.
+  // A real server, because the browser has to follow the redirect and keep the cookie.
+  const server = createServer(async (incoming, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of incoming) chunks.push(chunk);
+    const { method = "GET", headers } = incoming;
+    const body = method === "POST" ? Buffer.concat(chunks).toString() : undefined;
+    const request = new Request(`http://${headers.host}/login`, { method, headers: headers as Record<string, string>, body });
+    const answer = await review(request, context);
+    response.writeHead(answer.status, Object.fromEntries(answer.headers)).end(await answer.text());
+  });
+  await new Promise<void>((resolve) => server.listen(0, "localhost", resolve));
+  server.unref();
+  const staff = await page.context().newPage();
+  await staff.goto(`http://localhost:${(server.address() as AddressInfo).port}/login`);
+  expect((await new AxeBuilder({ page: staff }).analyze()).violations).toEqual([]);
+  await staff.getByLabel("Username").fill("someone");
+  await staff.getByLabel("Password").fill("a-long-test-password");
+  await staff.getByRole("button", { name: "Log in" }).click();
+  await expect(staff.getByRole("alert")).toContainText("don't match");
+  await staff.getByLabel("Username").fill("Jordan");
+  await staff.getByLabel("Password").fill("a-long-test-password");
+  await staff.getByRole("button", { name: "Log in" }).click();
+  await expect(staff.getByRole("heading", { name: "Choose your password" })).toBeVisible();
+  expect((await new AxeBuilder({ page: staff }).analyze()).violations).toEqual([]);
+  await staff.getByLabel("New password", { exact: true }).fill("my-own-password");
+  await staff.getByLabel("New password again").fill("my-own-password");
+  await staff.getByRole("button", { name: "Save password" }).click();
+  await expect(staff.getByText("Did they pay? (1)")).toBeVisible();
+  expect((await new AxeBuilder({ page: staff }).analyze()).violations).toEqual([]);
+  expect(await staff.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await staff.getByLabel("I saw their $98 purchase").check();
+  await staff.getByRole("button", { name: "Paid, start their texts" }).click();
+  await expect(staff.getByText("Dana Reyes is in Coach Engine")).toBeVisible();
+  await staff.getByRole("link", { name: "Back to the list" }).click();
+  await expect(staff.getByText("by jordan. In Coach Engine.")).toBeVisible();
+  await staff.getByRole("button", { name: "Log out" }).click();
+  await expect(staff.getByLabel("Password")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText("YOU'RE IN, DANA")).toBeVisible();
+  expect(engine.received).toHaveLength(1);
 });
 
 test("tells someone whose payment needs a look not to pay again", async ({ page }) => {

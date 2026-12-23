@@ -1,13 +1,16 @@
 /**
  * POST /api/signup. Checks a sign-up. Members go to Coach Engine right away. Non-members are saved and get
- * the way to Mindbody's checkout; they go to Coach Engine only after a verified payment (server/purchases.ts).
+ * the way to Mindbody's checkout; they go to Coach Engine only after a verified
+ * payment (server/purchases.ts), or one that staff confirmed (server/review.ts).
  */
+import { sendAlert } from "../../server/alert";
 import type { Campaign } from "../../server/campaign";
 import { deliver } from "../../server/coach-engine";
 import {
   changeRegistration,
   findPeople,
   getRegistration,
+  isPaid,
   newToken,
   normalEmail,
   normalName,
@@ -25,7 +28,11 @@ export interface Context {
   settings: Settings;
   store: Store;
   campaign: Campaign;
+  siteUrl?: string;
 }
+
+/** Keeps the function running for work that the visitor shouldn't wait for. */
+type RunLater = (work: Promise<unknown>) => void;
 
 /**
  * The only option of the "Marketing SMS consent" checkbox in Coach Engine. It has to match that
@@ -82,17 +89,23 @@ export const toEntry = (input: Record<string, unknown>, source: string): Entry |
   };
 };
 
+/** Who signed up, for the email to staff. */
+const describe = ({ first_name, last_name, phone, email }: Entry) =>
+  `Name: ${first_name} ${last_name}\nPhone: ${phone}\nEmail: ${email}`;
+
 const isSamePerson = (a: Entry, b: Entry) =>
   normalEmail(a.email ?? "") === normalEmail(b.email ?? "") &&
   normalPhone(a.phone ?? "") === normalPhone(b.phone ?? "") &&
   normalName(a.first_name ?? "", a.last_name ?? "") === normalName(b.first_name ?? "", b.last_name ?? "");
 
-const signUpMember = async ({ store, settings, campaign }: Context, registration: Registration) => {
+const signUpMember = async (context: Context, registration: Registration, runLater: RunLater) => {
+  const { store, settings, campaign } = context;
   // The ID comes from the answers, so a double click or a second try finds the first sign-up.
   const id = await sha256(JSON.stringify([campaign.id, registration.entry]));
   if (!(await getRegistration(store, id))) {
     try {
       await saveRegistration(store, { ...registration, id, state: "ready" });
+      runLater(sendAlert(context, "A member signed up.", describe(registration.entry)));
     } catch (error) {
       // The same sign-up arrived twice at once, and the other one was first.
       if (!(await getRegistration(store, id))) throw error;
@@ -103,26 +116,37 @@ const signUpMember = async ({ store, settings, campaign }: Context, registration
   return reply(200, { state: state === "sent" ? "enrolled" : "received" });
 };
 
-const signUpNonMember = async ({ store, campaign }: Context, registration: Registration) => {
+const signUpNonMember = async (context: Context, registration: Registration, runLater: RunLater) => {
+  const { store, settings, campaign } = context;
   const { entry } = registration;
   const earlier = (await findPeople(store, campaign.id, entry.email ?? "", entry.phone ?? "")).filter(
     (other) => other.entry.type === "non-member" && isSamePerson(other.entry, entry),
   );
   // Already paid. Don't let them pay twice.
-  if (earlier.some(({ saleId }) => saleId !== undefined)) return reply(409);
+  if (earlier.some(isPaid)) return reply(409);
 
   const token = newToken();
   const id = await sha256(token);
   await saveRegistration(store, { ...registration, id });
+  // Sending the form again before paying isn't news.
+  if (!earlier.some(({ state }) => state === "unpaid")) {
+    const next = settings.staffConfirms ? "Look for their payment in Mindbody, then confirm it." : "They're on the payment step.";
+    runLater(sendAlert(context, `A non-member filled in the form. ${next}`, describe(entry)));
+  }
   for (const other of earlier) {
     await changeRegistration(store, other.id, (current) =>
       current.state === "unpaid" ? { ...current, state: "replaced", stateAt: Date.now(), replacedBy: id } : undefined,
     );
   }
-  return reply(200, { state: "awaiting_payment", token, checkoutUrl: campaign.offer.checkoutUrl });
+  return reply(200, {
+    state: "awaiting_payment",
+    token,
+    checkoutUrl: campaign.offer.checkoutUrl,
+    staffConfirms: settings.staffConfirms,
+  });
 };
 
-export const signUp = async (context: Context): Promise<Response> => {
+export const signUp = async (context: Context, runLater: RunLater): Promise<Response> => {
   const { request, settings, campaign } = context;
   // Browsers always send Origin with a POST, so this turns away forms on other sites.
   if (request.headers.get("origin") !== new URL(request.url).origin) return reply(403);
@@ -149,8 +173,8 @@ export const signUp = async (context: Context): Promise<Response> => {
     return reply(503);
   }
   const isNew = entry.type === "non-member";
-  if (isNew && !settings.mindbody) {
-    console.error("Payments are off, or a Mindbody setting is missing");
+  if (isNew && !settings.mindbody && !settings.staffConfirms) {
+    console.error("Payments are off, or a setting they need is missing");
     return reply(503);
   }
 
@@ -166,7 +190,7 @@ export const signUp = async (context: Context): Promise<Response> => {
     attempts: 0,
   };
   try {
-    return await (isNew ? signUpNonMember : signUpMember)(context, registration);
+    return await (isNew ? signUpNonMember : signUpMember)(context, registration, runLater);
   } catch (error) {
     console.error("A sign-up could not be saved:", error instanceof Error ? error.message : "unknown error");
     return reply(502);
