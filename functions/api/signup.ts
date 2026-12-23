@@ -1,5 +1,5 @@
 /**
- * POST /api/signup, a Cloudflare Pages Function. It checks a sign-up and passes it to Coach Engine,
+ * Shared handler for POST /api/signup. It checks a sign-up and passes it to Coach Engine,
  * so the workflow's link stays on the server. The link is the SIGNUP_WEBHOOK secret in the hosting settings.
  */
 interface Context {

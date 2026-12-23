@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { onRequestPost } from "../functions/api/signup";
+import { runSignup } from "./netlify";
 
 const fill = async (page: Page) => {
   await page.getByLabel("First name").fill("Dana");
@@ -49,7 +49,7 @@ const coachEngine = async (page: Page, status = () => 200) => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   server.unref();
-  const env = { SIGNUP_WEBHOOK: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+  const port = (server.address() as AddressInfo).port;
 
   await page.route("**/api/signup", async (route) => {
     const sent = route.request();
@@ -59,7 +59,7 @@ const coachEngine = async (page: Page, status = () => 200) => {
       headers: { origin: headers.origin ?? "", "content-type": headers["content-type"] ?? "" },
       body: sent.postData(),
     });
-    await route.fulfill({ status: (await onRequestPost({ request, env })).status });
+    await route.fulfill({ status: (await runSignup(request, port)).status });
   });
   return received;
 };

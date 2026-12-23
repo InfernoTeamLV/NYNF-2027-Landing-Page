@@ -6,19 +6,19 @@ Landing page for the INFERNO Hot Pilates 21-day challenge. Astro builds it to pl
 
 Needs Node 22.23.4 or newer.
 
-    npm install
+    npm ci
     cp .env.example .env    # demo form, sends nothing
     npm run dev             # work on it locally
     npm run build           # check types and build into dist/
 
-## Put it online (Cloudflare Pages)
+## Put it online with Netlify
 
-1. In Cloudflare, create a Pages project from this repository.
-2. Build command: `npm run build`. Output directory: `dist`.
-3. Add these under the project's variables and secrets, for Production:
-   - `SIGNUP_WEBHOOK`, as a **secret**: the inbound webhook link of the "NYNF-00 Landing Page Sign-Ups" workflow in Coach Engine.
-   - `SITE_URL`: the page's address, for example `https://example.com`. Link previews need it.
-4. Deploy again after changing either one.
+1. Import this GitHub repository in Netlify and select the main branch. Leave the base directory empty.
+2. The repository sets the build command to `npm run build` and the publish directory to `dist` in netlify.toml. The Node version is pinned in .node-version.
+3. Set these environment variables for Production only in Netlify. Leave PUBLIC_DEMO unset.
+   - `SIGNUP_WEBHOOK` (Functions scope, mark as secret) holds the inbound link for the "NYNF-00 Landing Page Sign-Ups" workflow. Keep it out of builds, previews and local settings.
+   - `SITE_URL` (Builds scope) is the full public address, including https://, for link previews.
+4. Redeploy after changes. Confirm Netlify lists the signup function. Its entry point in netlify/functions/signup.ts routes POST /api/signup to the shared handler.
 
 Until `SIGNUP_WEBHOOK` is set, the form asks people to sign up at the front desk.
 

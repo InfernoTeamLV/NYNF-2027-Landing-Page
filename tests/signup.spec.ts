@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { onRequestPost } from "../functions/api/signup";
+import { runSignup } from "./netlify";
 
 const site = "https://example.com";
 const member = { type: "member", first_name: "Dana", last_name: "Reyes", email: "dana@example.com", phone: "7025550142" };
@@ -11,7 +11,7 @@ const post = async (body: unknown, headers: Record<string, string> = {}) => {
     headers: { origin: site, "content-type": "application/json", ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
-  return (await onRequestPost({ request, env: {} })).status;
+  return (await runSignup(request)).status;
 };
 
 test.beforeEach(({}, { project }) => test.skip(project.name !== "desktop", "Needs no browser"));
