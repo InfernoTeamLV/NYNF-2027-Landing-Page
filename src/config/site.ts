@@ -1,4 +1,5 @@
 /** Details that are likely to change. Edit them here, not in the components. */
+export const phone = { label: "(702) 262-5557", url: "tel:+17022625557" };
 export const directionsUrl =
   "https://www.google.com/maps/search/?api=1&query=INFERNO+Hot+Pilates+9130+W+Russell+Rd+Las+Vegas";
 

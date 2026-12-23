@@ -12,6 +12,7 @@
     "test": "playwright test"
   },
   "dependencies": {
+    "@netlify/blobs": "11.1.15",
     "astro": "7.5.3"
   },
   "devDependencies": {

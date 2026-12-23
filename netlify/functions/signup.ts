@@ -1,10 +1,10 @@
-import { onRequestPost } from "../../functions/api/signup";
+import { signUp } from "../../functions/api/signup";
+import { createContext, type NetlifyContext } from "../../server/context";
 
-// Provided by the Netlify Functions runtime.
-declare const Netlify: { env: { get(key: string): string | undefined } };
-
-export const config = { path: "/api/signup", method: "POST" };
-
-export default async (request: Request): Promise<Response> => {
-  return onRequestPost({ request, env: { SIGNUP_WEBHOOK: Netlify.env.get("SIGNUP_WEBHOOK") } });
+export const config = {
+  path: "/api/signup",
+  method: "POST",
+  rateLimit: { windowLimit: 10, windowSize: 60, aggregateBy: ["ip", "domain"] },
 };
+
+export default (request: Request, context: NetlifyContext) => signUp({ request, ...createContext(context) });

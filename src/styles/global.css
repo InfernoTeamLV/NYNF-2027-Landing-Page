@@ -299,20 +299,51 @@ h1 {
 
 @media (min-width: 880px) {
   .hero {
-    --photo: min(63vw, 1020px);
-    --photo-left: max(1vw, calc((100vw - 1344px) / 2 - 60px));
-    --photo-top: max(-24px, calc(134px - var(--photo) * 0.18));
+    --photo: 66vw;
+    --photo-left: 0px;
+    /* Align the faces above the title, even on short, wide displays. */
+    --photo-top: calc(41svh - var(--photo) * 0.44);
+    --fade-left: 5%;
+    --fade-right: 80%;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
   }
 
-  /* Everything scales together up to 1440px wide, then moves in on very wide screens. */
+  .hero .wrap {
+    max-width: none;
+    padding-inline: 2.5vw;
+  }
+
+  .hero-photo {
+    mask-image:
+      linear-gradient(to bottom, transparent, #000 14%, #000 46%, transparent 90%),
+      linear-gradient(to right, #000 var(--fade-right), transparent);
+  }
+
   .hero-art {
-    top: max(-70px, -4.86vw);
-    right: calc(max(-110px, -7.64vw) + max(0px, (100vw - 1920px) / 2));
-    width: min(940px, 65.3vw);
+    width: 65.3vw;
+    top: calc(44svh - 34vw);
+    right: -7.64vw;
+  }
+
+  .hero-bar img {
+    width: clamp(72px, 12svh, 104px);
+    height: auto;
   }
 
   .hero-body {
-    padding-top: calc(var(--photo-top) + var(--photo) * 0.45 - 152px);
+    flex: 1;
+    gap: 3svh;
+    padding-block: 0 6svh;
+  }
+
+  .hero h1 {
+    font-size: min(14vw, 21svh);
+  }
+
+  .hero-row .lead {
+    font-size: clamp(1.25rem, 3svh, 2rem);
   }
 }
 
@@ -760,7 +791,7 @@ h1 {
   line-height: 1.12;
 }
 
-/* Both steps share one spot, so the form keeps its size from start to finish. */
+/* All steps share one spot, so the form keeps its size from start to finish. */
 .steps > * {
   min-width: 0;
 }
@@ -771,14 +802,18 @@ h1 {
   gap: 24px;
 }
 
-form[data-step="1"] .step-2,
-form[data-step="2"] .step-1,
-form[data-step="2"] .step-1 * {
+form:not([data-step="1"]) .step-1,
+form:not([data-step="1"]) .step-1 *,
+form:not([data-step="2"]) .step-2,
+form:not([data-step="3"]) .step-3,
+form:not([data-step="done"]) .step-done {
   visibility: hidden;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  form[data-step="2"] .step-2 {
+  form[data-step="2"] .step-2,
+  form[data-step="3"] .screen:not([hidden]),
+  form[data-step="done"] .step-done {
     animation: step-in 0.35s ease-out;
   }
 }
@@ -796,36 +831,39 @@ form[data-step="2"] .step-1 * {
 
 .offer {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 12px;
-  padding: 14px 28px;
-  border-left: 4px solid var(--fire);
-  background: #2a1a16;
+  align-items: center;
+  align-self: center;
+  gap: 18px;
+  padding: 18px;
+  background: linear-gradient(110deg, #521311, #2b1310);
+  border: 1px solid #93332e;
+  border-radius: 8px;
 }
 
 .offer-price {
-  font: 400 5.5rem / 1 var(--font-anton);
+  display: flex;
+  color: #ff6254;
+  font: 400 4rem / 1 var(--font-anton);
 }
 
-.offer strong {
-  display: block;
-  font-weight: 600;
+.offer-price span {
+  margin: 0.12em 0.1em 0 0;
+  font-size: 0.55em;
 }
 
 .offer p {
-  color: #d6cac6;
+  padding-left: 18px;
+  border-left: 1px dashed #bc6861;
+  color: #f4d7d2;
   font-size: 0.9375rem;
   line-height: 1.45;
 }
 
-.offer p strong {
-  color: #fff;
-  font-size: 1rem;
-}
-
-#confirm-title:focus {
-  outline: none;
+.offer strong {
+  display: block;
+  margin-bottom: 4px;
+  font: 600 1.25rem / 1.2 var(--font-oswald);
+  color: white;
 }
 
 .checks {
@@ -894,11 +932,17 @@ form[data-step="2"] .step-1 * {
   }
 
   .offer {
-    padding: 14px 20px;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .offer p {
+    padding-left: 10px;
+    font-size: 0.875rem;
   }
 
   .offer-price {
-    font-size: 4.5rem;
+    font-size: 2.75rem;
   }
 }
 
@@ -1060,17 +1104,27 @@ form[data-step="2"] .step-1 * {
   cursor: progress;
 }
 
-.done {
+.done,
+.closed {
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding-block: 24px;
 }
 
-.done svg {
-  width: 62px;
-  height: 110px;
-  fill: var(--fire);
+.closed a {
+  color: inherit;
+}
+
+.panel .step-done {
+  gap: 14px;
+  padding-block: 0;
+}
+
+.step-done .circles {
+  flex: 1;
+  height: auto;
+  min-height: 84px;
 }
 
 .done-title {
@@ -1079,7 +1133,8 @@ form[data-step="2"] .step-1 * {
   overflow-wrap: anywhere;
 }
 
-.done p {
+.done p,
+.closed p {
   font-size: 1.1875rem;
 }
 
@@ -1090,13 +1145,16 @@ form[data-step="2"] .step-1 * {
 
 /* Footer */
 footer {
-  padding-block: 72px;
-  font-size: 1rem;
+  padding-block: clamp(40px, 6vw, 80px);
+  background: radial-gradient(ellipse at top left, #36100e, transparent 60%), var(--ink);
+  color: #e2d4d0;
+  font-size: 0.9375rem;
 }
 
 .footer-grid {
   display: grid;
-  gap: 48px 64px;
+  gap: 36px 4vw;
+  align-items: start;
 }
 
 .footer-studio {
@@ -1118,17 +1176,52 @@ address {
 }
 
 address strong {
-  font: 600 1.4375rem / 1.3 var(--font-oswald);
+  color: #fff;
+  font: 600 1.75rem / 1.3 var(--font-oswald);
 }
 
 address a {
-  padding-block: 6px;
+  padding-top: 9px;
+  text-decoration-color: #a46a63;
+  text-underline-offset: 4px;
 }
 
 footer h2 {
-  margin-bottom: 12px;
+  color: #fff;
+  margin-bottom: 20px;
   font-size: 1.75rem;
   line-height: 1.2;
+}
+
+footer h2::after {
+  content: "";
+  display: block;
+  width: 44px;
+  height: 3px;
+  margin-top: 12px;
+  background: var(--fire);
+}
+
+.studio-tips li {
+  padding-left: 1.1em;
+  position: relative;
+}
+
+.studio-tips li::before {
+  content: "";
+  position: absolute;
+  top: 0.58em;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  background: #ff5249;
+  transform: skew(-18deg);
+}
+
+footer .studio-tips + p {
+  margin-top: 18px;
+  color: #fff;
+  font-weight: 600;
 }
 
 footer ul {
@@ -1159,9 +1252,11 @@ footer ul + p {
   box-sizing: border-box;
   width: 48px;
   height: 48px;
-  padding: 12px;
-  background: var(--red);
-  fill: #fff;
+  padding: 10px;
+  border: 1px solid #80342b;
+  border-radius: 50%;
+  background: #361310;
+  fill: #ff685f;
 }
 
 @media (min-width: 640px) {
@@ -1176,11 +1271,523 @@ footer ul + p {
 
 @media (min-width: 1080px) {
   .footer-grid {
-    grid-template-columns: 1.3fr 1.2fr auto;
+    grid-template-columns: 1.15fr 1.4fr auto;
   }
 
   .footer-studio {
     grid-column: auto;
     align-items: flex-start;
+  }
+}
+
+/* Keep desktop sections within the viewport. Allow taller content at increased text sizes. */
+@media (min-width: 880px) {
+  .week {
+    min-height: min(44vw, 100svh);
+  }
+
+  .week-text {
+    padding-block: min(6svh, 72px);
+  }
+
+  .week h2 {
+    font-size: min(10.4vw, 19svh, 11.125rem);
+  }
+
+  .heat {
+    flex-wrap: nowrap;
+    gap: 4vw;
+    padding-block: 7svh;
+  }
+
+  .heat-tickets li {
+    padding-block: min(1.6svh, 16px);
+  }
+
+  .friends {
+    padding-block: 4svh 8svh;
+  }
+
+  .friend-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2.5vw;
+  }
+
+  .signup-row {
+    min-height: 100svh;
+    flex-wrap: nowrap;
+    gap: 4vw;
+    padding-block: 2svh;
+  }
+
+  .signup-panel {
+    flex: 0 0 min(56%, 600px);
+  }
+
+  .signup-text h2 {
+    font-size: min(8vw, 15svh, 8rem);
+  }
+
+  .signup-text p {
+    font-size: clamp(1rem, 1.6vw, 1.3125rem);
+  }
+
+  #join {
+    scroll-margin-top: 2svh;
+    --pad: clamp(18px, 3svh, 36px);
+    --rise: 10px;
+  }
+
+  .panel form,
+  .step {
+    gap: clamp(10px, 1.8svh, 22px);
+  }
+
+  .tab {
+    padding-block: 6px;
+  }
+
+  .tabs input:checked + .tab {
+    padding-block: 9px 7px;
+  }
+
+  .tabs {
+    margin-bottom: 0;
+  }
+
+  .field {
+    flex-basis: calc(50% - 8px);
+    gap: 3px;
+  }
+
+  .field input {
+    height: clamp(44px, 6svh, 54px);
+  }
+
+  .fine {
+    line-height: 1.4;
+  }
+
+  .checks {
+    gap: 10px;
+    justify-content: center;
+  }
+
+  .checks .consent + .consent {
+    padding-top: 10px;
+  }
+
+  .panel [type="submit"] {
+    min-height: 50px;
+    padding-block: 8px;
+  }
+
+  .form-error:empty {
+    display: none;
+  }
+}
+
+@media (min-width: 880px) and (min-aspect-ratio: 8/5) {
+  .hero-bar {
+    padding-block: 2svh;
+  }
+
+  .hero-bar img {
+    width: min(5vw, 9svh);
+  }
+
+  .hero-body {
+    padding-bottom: 4svh;
+  }
+
+  .hero h1 {
+    font-size: 20svh;
+  }
+
+  .hero-art use {
+    /* Keep the bolt centered on the circles as their edges crop. */
+    transform: translate(-10px, -75px) scale(1.46);
+  }
+}
+
+@media (max-width: 639px) {
+  .social {
+    display: flex;
+    justify-content: space-between;
+    max-width: 360px;
+  }
+
+  .social li {
+    margin: 0;
+  }
+
+  .social a {
+    flex-direction: column;
+    gap: 6px;
+    font-size: 1rem;
+  }
+}
+
+/* Everything on large monitors grows a little with the screen, so text doesn't look lost. */
+@media (min-width: 1600px) and (min-height: 860px) {
+  html {
+    font-size: calc(62.5% + min(0.52vw, 0.9svh));
+  }
+
+  .wrap {
+    max-width: 84vw;
+  }
+
+  .hero .button {
+    padding: 0.9em 1.5em;
+    font-size: clamp(1.25rem, 2.6svh, 2.25rem);
+  }
+
+  .hero-bar .button {
+    font-size: clamp(1.125rem, 2svh, 1.75rem);
+  }
+
+  .signup .signup-panel {
+    max-width: 36rem;
+  }
+}
+
+/* The payment step stacks its screens too, so the form is the same size for each of them. */
+.screens {
+  display: grid;
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  grid-area: 1 / 1;
+  gap: inherit;
+  min-width: 0;
+}
+
+.screen[hidden] {
+  display: flex !important;
+  visibility: hidden;
+}
+
+.panel h2:focus {
+  outline: none;
+}
+
+.pass {
+  display: flex;
+  background: var(--fire);
+  color: var(--ink);
+  line-height: 1.3;
+  /* Two bites where the price tears off. */
+  --notch: 10px;
+  --stub: 6.5rem;
+  mask:
+    radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 0, transparent 97%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+}
+
+.pass-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: clamp(8px, 1.4svh, 18px) 18px;
+  overflow: hidden;
+  font: 500 1rem / 1.3 var(--font-oswald);
+}
+
+.pass-main p {
+  position: relative;
+}
+
+.pass-main svg {
+  position: absolute;
+  top: -20%;
+  right: 4%;
+  height: 140%;
+  fill: #ff5a4d;
+}
+
+.pass .pass-name {
+  margin-block: 2px 4px;
+  font: 400 clamp(1.5rem, 6.4vw, 1.75rem) / 1.12 var(--font-anton);
+}
+
+.pass-price {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--stub);
+  background: var(--red);
+  border-left: 2px dashed var(--ink);
+  color: #fff;
+  font: 400 3rem / 1 var(--font-anton);
+}
+
+.pass-price span {
+  align-self: center;
+  margin: -0.7em 0.1em 0 0;
+  font-size: 0.5em;
+}
+
+.buyer {
+  flex: 1;
+}
+
+.buyer dl {
+  margin: 4px 0 0;
+}
+
+.buyer dl div {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding-block: clamp(3px, 0.7svh, 10px);
+  border-bottom: 1px solid #4a3933;
+}
+
+.buyer dt {
+  color: #d6cac6;
+}
+
+.buyer dd {
+  min-width: 0;
+  margin: 0;
+  color: #fff;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.screen .small {
+  color: #d6cac6;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.pay .small {
+  margin-top: 8px;
+  text-align: center;
+}
+
+@media (max-width: 479px) {
+  .pass {
+    --stub: 5.25rem;
+  }
+
+  .pass-main {
+    padding: 14px 12px;
+  }
+
+  .pass-main svg {
+    display: none;
+  }
+
+  .pass-price {
+    font-size: 2.5rem;
+  }
+
+  .buyer dl div {
+    gap: 8px;
+    padding-block: 8px;
+    font-size: 0.9375rem;
+  }
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+  font: 500 1.5rem / 1.25 var(--font-oswald);
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--fire);
+  border-radius: 50%;
+}
+
+.icon svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.4;
+}
+
+.icon-bolt svg {
+  fill: var(--ink);
+  stroke: none;
+}
+
+.stamp {
+  padding: 0.15em 0.3em 0.1em;
+  border: 3px solid;
+  border-radius: 6px;
+  font-size: 0.55em;
+  font-weight: 400;
+  transform: rotate(-10deg);
+}
+
+.circles {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: clamp(84px, 13svh, 130px);
+  background: var(--oxblood);
+  fill: var(--fire);
+}
+
+.circles circle {
+  fill-opacity: 0.62;
+}
+
+.circles svg {
+  fill: var(--ink);
+}
+
+.circles.is-dim {
+  background: #2b1310;
+  fill: #8f1a17;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .icon-bolt svg {
+    animation: pulse 1.1s ease-in-out infinite alternate;
+  }
+
+  form[data-step="3"] .screen:not([hidden]) .stamp {
+    animation: stamp 0.35s 0.25s ease-in backwards;
+  }
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-10deg) scale(2.4);
+  }
+}
+
+@keyframes pulse {
+  to {
+    transform: scale(0.72);
+  }
+}
+
+.screen-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.screen-text strong {
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.screen-text a {
+  color: #fff;
+}
+
+.panel .button-line,
+.screen .button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: center;
+  min-height: 64px;
+  padding: 12px;
+  background: var(--red);
+  color: #fff;
+  text-align: center;
+}
+
+.screen .button svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.panel .button-line {
+  font-size: inherit;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+.panel .button-line:hover {
+  background: #fff;
+  color: var(--ink);
+}
+
+.tabs:disabled,
+.tabs:disabled input {
+  cursor: default;
+}
+
+.demo-outcomes {
+  position: relative;
+  color: #ffaaaa;
+  font-size: 0.875rem;
+}
+
+.demo-outcomes summary {
+  cursor: pointer;
+}
+
+.demo-outcomes div {
+  position: absolute;
+  z-index: 1;
+  inset: 100% 0 auto;
+  padding: 8px 12px;
+  background: var(--ink);
+  border: 1px dashed currentColor;
+}
+
+.demo-outcomes button {
+  margin: 4px 6px 4px 0;
+  padding: 4px 12px;
+  border: 1px solid #93332e;
+  border-radius: 99px;
+  background: #2b1310;
+  color: #fff;
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.demo-outcomes button:hover {
+  background: var(--red);
+}
+
+@media (min-width: 880px) {
+  .panel .step-done {
+    gap: 10px;
+  }
+
+  .step-done .circles {
+    min-height: 72px;
+  }
+
+  .step-done .done-title {
+    font-size: clamp(2.125rem, 3.2vw, 2.75rem);
+  }
+
+  .step-done p {
+    font-size: 1rem;
+  }
+
+  .panel .button-line,
+  .screen .button {
+    min-height: 50px;
+    padding-block: 8px;
   }
 }

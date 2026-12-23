@@ -1,0 +1,14 @@
+---
+/** The hero's circles and bolt, as a banner for screens without a pass. */
+interface Props {
+  isDim?: boolean;
+}
+const { isDim } = Astro.props;
+---
+
+<svg class:list={["circles", { "is-dim": isDim }]} viewBox="0 0 300 130" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <circle cx="150" cy="44" r="62"></circle>
+  <circle cx="106" cy="88" r="62"></circle>
+  <circle cx="194" cy="88" r="62"></circle>
+  <svg x="120" y="16" width="60" height="98" viewBox="314 235 160 283"><use href="#bolt"></use></svg>
+</svg>

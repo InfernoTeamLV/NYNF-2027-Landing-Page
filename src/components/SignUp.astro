@@ -1,5 +1,9 @@
 ---
-import { directionsUrl } from "../config/site";
+import { current } from "../../server/campaign";
+import BackButton from "./BackButton.astro";
+import Circles from "./Circles.astro";
+import Pass from "./Pass.astro";
+import { directionsUrl, phone } from "../config/site";
 
 // The preview shows the whole form but sends nothing.
 const isDemo = import.meta.env.PUBLIC_DEMO === "true";
@@ -24,17 +28,112 @@ const offers = {
   text: "By checking this box, I consent to receive marketing and promotional text messages from INFERNO Hot Pilates and Cyclone Las Vegas, including special offers, promotions, events, and new class or product updates.",
 };
 
-/** Both optional, with the terms once below them. */
-const memberTexts = [
-  {
-    id: "texts",
-    title: "Challenge texts",
-    text: "Text me about the challenge. I agree to receive texts from INFERNO Hot Pilates at this number.",
-  },
-  { id: "member_marketing_texts", ...offers },
-];
+const icons = {
+  bolt: "",
+  check: "m5 12.5 4.5 4.5L19 7.5",
+  clock: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 8v4.5l3 1.5",
+  search: "M10.5 5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11m4 9.5L19 19",
+};
 
-/** The second step, for people who aren't members. */
+interface PaymentScreen {
+  /** What src/scripts/checkout.ts shows it for. */
+  state: string;
+  title: string;
+  /** The pass is for people with a purchase, or one on its way. */
+  banner: "pass" | "paid pass" | "circles";
+  icon: keyof typeof icons;
+  status: string;
+  text: string[];
+  action: "pay" | "call" | "back" | "directions";
+}
+
+/** The payment step's screens. "ready" has its own markup. */
+const paymentScreens: PaymentScreen[] = [
+  {
+    state: "waiting",
+    title: "PAYMENT",
+    banner: "pass",
+    icon: "bolt",
+    status: "Waiting for your payment",
+    text: [
+      "Finish in the Mindbody window. This screen updates by itself.",
+      "Cancelled, or your card didn't go through? Open checkout again. You're not signed up until the payment succeeds.",
+    ],
+    action: "pay",
+  },
+  {
+    state: "delayed",
+    title: "PAYMENT",
+    banner: "pass",
+    icon: "clock",
+    status: "No payment yet",
+    text: [
+      "Already paid? Please don't pay again. We keep checking, even after you close this page.",
+      "If you're not sure, give us a call.",
+    ],
+    action: "call",
+  },
+  {
+    state: "paid",
+    title: "PAYMENT",
+    banner: "paid pass",
+    icon: "check",
+    status: "Payment confirmed",
+    text: ["We're finishing your sign-up. There's nothing else you need to do, and you can close this page."],
+    action: "directions",
+  },
+  {
+    state: "review",
+    title: "PAYMENT",
+    banner: "pass",
+    icon: "search",
+    status: "We're checking your payment",
+    text: [
+      "We may have your payment, but we couldn't match it to this sign-up on our own.",
+      "Our team will take a look. Please don't pay again.",
+    ],
+    action: "call",
+  },
+  {
+    state: "closed",
+    title: "SIGN-UPS HAVE CLOSED",
+    banner: "circles",
+    icon: "clock",
+    status: "Paid before midnight?",
+    text: [
+      "If you paid by the end of Sunday, January 3rd, you're still in, and we keep checking for your payment.",
+      "If you haven't paid, please don't pay now to join the challenge.",
+    ],
+    action: "call",
+  },
+  {
+    state: "late",
+    title: "CHALLENGE CLOSED",
+    banner: "paid pass",
+    icon: "clock",
+    status: "You paid after midnight",
+    text: [
+      "Sign-ups closed at the end of Sunday, January 3rd, so you're not in the challenge.",
+      "You did buy the 14 Day Experience. Please give us a call, and don't pay again.",
+    ],
+    action: "call",
+  },
+  {
+    state: "expired",
+    title: "SIGN-UP EXPIRED",
+    banner: "circles",
+    icon: "clock",
+    status: "Let's try that again",
+    text: [
+      "If you haven't paid, go back and send the form once more.",
+      "If you already paid, please call the front desk and don't pay again.",
+    ],
+    action: "back",
+  },
+];
+/** Going back makes sense only while there's something left to pay. */
+const canGoBack = ["ready", "waiting", "delayed", "expired"];
+
 const confirmations = [
   { id: "local", title: "I live in the Las Vegas area, and I'm new to INFERNO.", text: "", required: true },
   {
@@ -77,7 +176,7 @@ const confirmations = [
       <a href={directionsUrl}>Get directions to the studio</a>
     </div>
     <div class="signup-panel">
-      <div id="join" class="panel">
+      <div id="join" class="panel" data-closes-at={current.closesAt}>
         <form method="post" data-step="1" data-demo={isDemo ? "" : undefined} aria-labelledby="join-title">
           <fieldset class="tabs">
             <legend class="sr-only">Are you a member?</legend>
@@ -127,21 +226,17 @@ const confirmations = [
               </div>
               <div class="swap extra">
                 <div class="for-member checks">
-                  {
-                    memberTexts.map(({ id, title, text }) => (
-                      <div class="consent">
-                        <input id={id} name={id} type="checkbox" value="yes" aria-describedby="text-terms" />
-                        <label for={id}>
-                          <strong>{title}</strong>
-                          <span class="fine">{text}</span>
-                        </label>
-                      </div>
-                    ))
-                  }
+                  <div class="consent">
+                    <input id="texts" name="texts" type="checkbox" value="yes" aria-describedby="text-terms" />
+                    <label for="texts">
+                      <strong>Challenge texts</strong>
+                      <span class="fine">Text me about the challenge. I agree to receive texts from INFERNO Hot Pilates at this number.</span>
+                    </label>
+                  </div>
                   <p id="text-terms" class="fine">{textTerms}</p>
                 </div>
                 <div class="for-new offer">
-                  <span class="offer-price">$98</span>
+                  <span class="offer-price"><span>$</span>98</span>
                   <p><strong>The Inferno 14 Day Experience</strong> Two weeks of heat to start your new year.</p>
                 </div>
               </div>
@@ -157,9 +252,7 @@ const confirmations = [
             <div class="step step-2">
               <div>
                 <div class="step-title">
-                  <button class="back" type="button" aria-label="Back">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H4M11 4.5 3.5 12l7.5 7.5"></path></svg>
-                  </button>
+                  <BackButton />
                   <h2 id="confirm-title" tabindex="-1">LOCK IT IN</h2>
                 </div>
                 <p>Your 14 days start here.</p>
@@ -191,7 +284,98 @@ const confirmations = [
                 }
               </div>
               <p class="error form-error" role="alert"></p>
-              <button class="button button-fire" type="submit">Join the challenge</button>
+              <button class="button button-fire" type="submit">Continue to payment</button>
+            </div>
+            <div class="step step-3 screens">
+              <div class="screen" data-screen="ready" hidden>
+                <div class="step-title">
+                  <BackButton />
+                  <h2 tabindex="-1">PAYMENT</h2>
+                </div>
+                <Pass />
+                <div class="buyer">
+                  <p>Use these same details at checkout.</p>
+                  <dl>
+                    <div><dt>Name</dt><dd data-person="name"></dd></div>
+                    <div><dt>Email</dt><dd data-person="email"></dd></div>
+                    <div><dt>Phone</dt><dd data-person="phone"></dd></div>
+                  </dl>
+                </div>
+                <div class="pay">
+                  <a class="button button-fire" data-pay target="_blank" rel="noopener">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V7a6 6 0 0 1 12 0v3h2v12H4V10zm3 0h6V7a3 3 0 0 0-6 0z"></path></svg>
+                    Pay $98 <span class="sr-only">with Mindbody (opens in a new window)</span>
+                  </a>
+                  <p class="small">
+                    Mindbody's secure checkout opens in its own window. Pay before midnight on Sunday, January 3rd, to be in
+                    the challenge.
+                  </p>
+                </div>
+              </div>
+              {
+                paymentScreens.map(({ state, title, banner, icon, status, text, action }) => (
+                  <div class="screen" data-screen={state} hidden>
+                    <div class="step-title">
+                      {canGoBack.includes(state) && <BackButton />}
+                      <h2 tabindex="-1">{title}</h2>
+                    </div>
+                    {banner === "circles" ? <Circles isDim /> : <Pass isPaid={banner === "paid pass"} />}
+                    <div class="screen-text">
+                      <p class="status">
+                        <span class:list={["icon", `icon-${icon}`]}>
+                          {icon === "bolt" ? (
+                            <svg viewBox="314 235 160 283" aria-hidden="true"><use href="#bolt" /></svg>
+                          ) : (
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[icon]} /></svg>
+                          )}
+                        </span>
+                        {status}
+                      </p>
+                      {text.map((paragraph) => (
+                        <p>{paragraph}</p>
+                      ))}
+                      {action !== "call" && (
+                        <p class="small">
+                          Questions? Call the front desk at <a href={phone.url}>{phone.label}</a>.
+                        </p>
+                      )}
+                      {isDemo && (state === "waiting" || state === "delayed") && (
+                        <details class="demo-outcomes">
+                          <summary>Preview only: pick a payment result</summary>
+                          <div />
+                        </details>
+                      )}
+                    </div>
+                    {action === "pay" && (
+                      <a class="button button-line" data-pay target="_blank" rel="noopener">
+                        Open checkout again <span class="sr-only">(opens in a new window)</span>
+                      </a>
+                    )}
+                    {action === "call" && (
+                      <a class="button button-line" href={phone.url}>
+                        Call {phone.label}
+                      </a>
+                    )}
+                    {action === "directions" && (
+                      <a class="button button-line" href={directionsUrl}>
+                        Get directions
+                      </a>
+                    )}
+                    {action === "back" && (
+                      <button class="button button-line" type="button" data-back>
+                        Back to the form
+                      </button>
+                    )}
+                  </div>
+                ))
+              }
+            </div>
+            <div class="step step-done done" tabindex="-1">
+              <Circles />
+              <div class="done-title"><span data-done-title></span>, <span data-name></span></div>
+              <p data-done-text></p>
+              {isDemo && <p class="demo-note">Preview only: nothing was sent or saved.</p>}
+              <a class="button button-line" href={directionsUrl}>Get directions</a>
             </div>
           </div>
           <div class="trap" aria-hidden="true">
@@ -199,19 +383,11 @@ const confirmations = [
             <input id="company" name="company" type="text" tabindex="-1" autocomplete="off" />
           </div>
         </form>
-        <div class="done" tabindex="-1" hidden>
-          <svg viewBox="314 235 160 283" aria-hidden="true"><use href="#bolt"></use></svg>
-          <div class="done-title swap">
-            <span class="for-member">YOU'RE IN, <span data-name></span></span>
-            <span class="for-new">THANKS, <span data-name></span></span>
-          </div>
-          <div class="swap">
-            <p class="for-member">Get your challenge card at your first class on Monday, January 4th. Bring water.</p>
-            <p class="for-new">
-              We'll contact you about starting your 14 Day Experience. Get your challenge card at your first class.
-            </p>
-          </div>
-          {isDemo && <p class="demo-note">Preview only: nothing was sent or saved.</p>}
+        <div class="closed" hidden>
+          <h2>SIGN-UPS HAVE CLOSED</h2>
+          <Circles isDim />
+          <p>The challenge started on Monday, January 4th. Questions? Give the front desk a call.</p>
+          <a class="button button-line" href={phone.url}>Call {phone.label}</a>
         </div>
       </div>
     </div>

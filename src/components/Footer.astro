@@ -1,7 +1,7 @@
 ---
 import { Image } from "astro:assets";
 import logo from "../assets/logo.png";
-import { directionsUrl, goodToKnow, socialLinks } from "../config/site";
+import { directionsUrl, goodToKnow, phone, socialLinks } from "../config/site";
 ---
 
 <footer>
@@ -11,12 +11,12 @@ import { directionsUrl, goodToKnow, socialLinks } from "../config/site";
       <address>
         <strong>INFERNO Hot Pilates</strong>
         <a href={directionsUrl}>9130 W. Russell Rd, Las Vegas</a>
-        <a href="tel:+17022625557">(702) 262-5557</a>
+        <a href={phone.url}>{phone.label}</a>
       </address>
     </div>
     <div>
       <h2>GOOD TO KNOW</h2>
-      <ul role="list">
+      <ul class="studio-tips" role="list">
         {goodToKnow.map((item) => <li>{item}</li>)}
       </ul>
       <p>Questions? Ask the front desk.</p>
