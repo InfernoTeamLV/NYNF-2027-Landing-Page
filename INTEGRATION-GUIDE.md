@@ -14,7 +14,42 @@ Nothing in this guide has been done on a live account yet. Screens can differ a 
 
 NYNF-00 is the only way into the challenge. Don't let a second trigger start 14DAY-01 for the same sale.
 
+## Two ways to confirm payments
+
+`PAYMENTS_ENABLED` decides. Nobody goes to Coach Engine unpaid in either mode.
+
+| Value | Who checks the payment | Needs |
+| --- | --- | --- |
+| `staff` | A person, on `/login` | `SIGNUP_WEBHOOK` and `STAFF_LOGINS`. No Mindbody settings |
+| `true` | The site, with Mindbody's API | Those two, and the whole Mindbody part below |
+| Not set | Nobody. Non-members are sent to the front desk | |
+
+### Staff mode, step by step
+
+1. A non-member fills in the form, pays on Mindbody's page and is told that the team confirms payments by hand.
+2. Staff open `/login` at least once a day and look up each person under "Did they pay?" in Mindbody. Look for The Inferno 14 Day Experience at $98, paid before sign-ups closed.
+3. If it's there, tick the box and press **Paid, start their texts**. That sends the person to NYNF-00 once, and texts go out. It can't be undone from the page.
+4. If it isn't there, leave them. An unpaid sign-up is deleted after 7 days, and the page shows when.
+
+On the morning of January 4th, check everyone who is left once more. Staff can still confirm someone after the deadline, so check the purchase time in Mindbody: the site can't do that in this mode.
+
+### Logins and email alerts
+
+- Staff open `/login` and sign in. Nothing on the site links there, and search engines are told to skip it. After signing in they see the list at the same address.
+- `STAFF_LOGINS` holds one login per person, with a **temporary** password, like `jordan:first-temporary-password,casey:second-temporary-password`. Nobody else can get in, and a wrong username gets the same answer as a wrong password. Temporary passwords need at least 16 characters, without spaces or commas. Weaker ones are skipped.
+- At the first login everyone has to choose their own password, with at least 12 characters. The temporary one stops working then. Only a salted hash of the new one is stored, in Netlify Blobs.
+- Test deploys have their own storage, so a password chosen there doesn't count on the live site. The temporary one works there once more.
+- The page shows who confirmed each payment. A session lasts 12 hours.
+- Forgotten password: put a new temporary one in `STAFF_LOGINS` and deploy. To shut someone out, remove their login and deploy. Both end their session.
+- The page lists members too, and says whether Coach Engine has each sign-up.
+- Staff get an email for each new member and non-member sign-up, with the name, phone number and email address. Netlify Forms sends it, and keeps a copy under **Forms** that isn't deleted after 30 days. Delete those by hand after the campaign. `ALERT_WEBHOOK` never gets personal details. In Netlify, open **Forms** and select **Enable form detection** before a deploy. After that deploy, add an email notification for the form `staff-alert` under **Forms > Submission notifications**. An address that isn't on the Netlify team has to confirm it first.
+- An email can be held back as spam, so still open `/login` every day.
+
+To switch to automatic checks later, finish the list on `/login` first, then set up Mindbody and change the value to `true`.
+
 ## Mindbody
+
+This part is only for automatic checks.
 
 The checkout link is in `server/campaign.ts`. The form's payment step opens Mindbody's own page, in a small window on computers and a new tab on phones. Branded Web tools can't put the payment itself in this form: their Pricing widget shows the product on the page, but sign-in and payment still open in a separate tab. Forcing that page into a frame isn't supported, so we don't. Card details never touch this site.
 
@@ -38,7 +73,7 @@ Do this after the site is deployed, because Mindbody checks the address first. A
 
 Between steps 1 and 3 the address answers 503 to notifications, which is expected. Mindbody can switch a subscription off after repeated failures, so check its status before launch.
 
-### How a payment is verified
+### How a payment is verified automatically
 
 A notification only says "look at sale 123". The function then:
 
@@ -48,7 +83,7 @@ A notification only says "look at sale 123". The function then:
 4. Reads the buyer and looks for an unpaid sign-up where at least two of email, phone and name match, and no other person could match.
 5. Uses Mindbody's own sale time for the deadline.
 
-Anything unclear goes to `/review`. A purchase that matches nobody is ordinary business and is left alone. The browser's word, a return link or a click never counts.
+Anything unclear goes to `/login`. A purchase that matches nobody is ordinary business and is left alone. The browser's word, a return link or a customer's click never counts.
 
 Verify the payment type names with the first real sale. `isCardPayment` in `server/purchases.ts` recognizes common card names. An unknown name goes to review, so nobody is lost or enrolled by mistake.
 
@@ -91,15 +126,15 @@ Not used. Mindbody's public tools reach Netlify directly, and Zapier has no publ
 
 | What happened | What the site does | What staff do |
 | --- | --- | --- |
-| Mindbody is slow or down | Checks the sale again every 15 minutes for a day, then asks for review | Look at `/review` |
+| Mindbody is slow or down | Checks the sale again every 15 minutes for a day, then asks for review | Look at `/login` |
 | A notification never arrives | Looks through recent sales every hour while someone is waiting | Nothing |
-| Coach Engine refuses an entry | Sends it again every 15 minutes, up to 50 times | Look at `/review` if it's still there after an hour |
-| Coach Engine doesn't answer | Stops, because it may have arrived | Look the person up in Coach Engine, then press the matching button on `/review` |
-| Paid with other details | Leaves the sale alone | Enter the Mindbody sale number next to the person on `/review` |
-| Paid after the deadline | Enrolls nobody and shows the sale on `/review` | Contact the buyer |
-| Wrong amount, gift card, two possible people | Asks for review | Decide on `/review` |
+| Coach Engine refuses an entry | Sends it again every 15 minutes, up to 50 times | Look at `/login` if it's still there after an hour |
+| Coach Engine doesn't answer | Stops, because it may have arrived | Look the person up in Coach Engine, then press the matching button on `/login` |
+| Paid with other details | Leaves the sale alone | Enter the Mindbody sale number next to the person on `/login` |
+| Paid after the deadline | Enrolls nobody and shows the sale on `/login` | Contact the buyer |
+| Wrong amount, gift card, two possible people | Asks for review | Decide on `/login` |
 
-`/review` asks for a username and password. Any username works; the password is `REVIEW_PASSWORD`. If `ALERT_WEBHOOK` is set, a short note without personal details goes there for each new review.
+Each new review also sends a staff alert by email, and to `ALERT_WEBHOOK` if that's set.
 
 ## Deadline and stored details
 
@@ -107,7 +142,7 @@ Sign-ups close at 12:00 AM Pacific on Monday, January 4, 2027. There is no grace
 
 - The form closes, the server refuses new sign-ups, and the payment step hides its pay button.
 - A payment made before that moment still counts if the news arrives later.
-- Mindbody's page can't be closed from here. Someone who opened it before midnight can still pay after it. Mindbody then sells them the 14 Day Experience like any other purchase, but they aren't enrolled in anything. The page tells them so, and the sale shows on `/review` so that staff can contact them. Staff can't enroll it either.
+- Mindbody's page can't be closed from here. Someone who opened it before midnight can still pay after it. Mindbody then sells them the 14 Day Experience like any other purchase, but they aren't enrolled in anything. The page tells them so, and with automatic checks the sale shows on `/login` so that staff can contact them. With automatic checks, staff can't enroll it either.
 - To stop those sales too, take the pricing option offline in Mindbody at midnight. That also stops ordinary online sales of it.
 
 Unpaid sign-ups are deleted after 7 days and finished ones after 30. Sale numbers without personal details stay 90 days, to catch repeats. Sign-ups that still need staff are kept until someone handles them. These are defaults, in `server/registrations.ts` and `server/upkeep.ts`.
@@ -117,4 +152,4 @@ Unpaid sign-ups are deleted after 7 days and finished ones after 30. Sale number
 1. Add a campaign to `server/campaign.ts` with a new `id`, source, closing time, price and checkout link, and point `current` at it.
 2. Update the page: dates, texts and `src/components/SignUp.astro`. The price and dates in the page text are written out by hand.
 3. Set `MINDBODY_SERVICE_ID` and `SIGNUP_WEBHOOK` for the new offer and workflow.
-4. Finish or clear everything on `/review` first. Old sign-ups keep their campaign `id`, so they can't match new sales, but deliveries still waiting would go to the new webhook.
+4. Finish or clear everything on `/login` first. Old sign-ups keep their campaign `id`, so they can't match new sales, but deliveries still waiting would go to the new webhook.

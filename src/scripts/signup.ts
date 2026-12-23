@@ -153,7 +153,7 @@ if (form && done) {
       const problem = problems[response.status];
       if (problem) return showFormError(problem);
       if (!response.ok) throw new Error(`Sign-up failed with status ${response.status}`);
-      const answer = (await response.json()) as { state: string; token?: string; checkoutUrl?: string };
+      const answer = (await response.json()) as { state: string; token?: string; checkoutUrl?: string; staffConfirms?: boolean };
       const firstName = entry.first_name.trim();
       if (answer.token && answer.checkoutUrl) {
         const { token, checkoutUrl } = answer;
@@ -162,7 +162,7 @@ if (form && done) {
           email: entry.email.trim(),
           phone: entry.phone.trim(),
         };
-        openCheckout({ token, checkoutUrl, person, firstName }, finish);
+        openCheckout({ token, checkoutUrl, person, firstName, staffConfirms: answer.staffConfirms === true }, finish);
       } else {
         finish(answer.state === "enrolled" ? "member" : "received", firstName);
       }

@@ -18,9 +18,12 @@ const off: Mindbody = {
   listSales: () => Promise.reject(new Error("Payments are off")),
 };
 
-export const createContext = ({ deploy }: NetlifyContext): Context => {
+export const createContext = ({ deploy }: NetlifyContext, request: Request): Context => {
   const settings = readSettings((name) => Netlify.env.get(name));
+  const { origin } = new URL(request.url);
   return {
+    // A scheduled run has no visitor, so production uses the site's own address.
+    siteUrl: (deploy.context === "production" && Netlify.env.get("URL")) || origin,
     settings,
     campaign: current,
     store: netlifyStore(deploy.context),

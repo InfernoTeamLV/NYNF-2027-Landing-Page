@@ -5,4 +5,4 @@ import { receiveSale } from "../../server/webhook";
 export const config = { path: "/api/mindbody-webhook" };
 
 export default (request: Request, context: NetlifyContext) =>
-  receiveSale(request, createContext(context), (work) => context.waitUntil(work));
+  receiveSale(request, createContext(context, request), (work) => context.waitUntil(work));

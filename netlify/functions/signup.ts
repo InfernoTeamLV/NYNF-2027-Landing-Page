@@ -7,4 +7,5 @@ export const config = {
   rateLimit: { windowLimit: 10, windowSize: 60, aggregateBy: ["ip", "domain"] },
 };
 
-export default (request: Request, context: NetlifyContext) => signUp({ request, ...createContext(context) });
+export default (request: Request, context: NetlifyContext) =>
+  signUp({ request, ...createContext(context, request) }, (work) => context.waitUntil(work));

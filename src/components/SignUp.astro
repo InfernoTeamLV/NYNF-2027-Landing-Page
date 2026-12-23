@@ -62,6 +62,19 @@ const paymentScreens: PaymentScreen[] = [
     action: "pay",
   },
   {
+    // Instead of "waiting" and "delayed" while staff confirm payments by hand.
+    state: "unconfirmed",
+    title: "PAYMENT",
+    banner: "pass",
+    icon: "bolt",
+    status: "Finish in the Mindbody window",
+    text: [
+      "Once you've paid, you can close this page. Our team confirms payments by hand, then texts you. It can take a day.",
+      "Cancelled, or your card didn't go through? Open checkout again. Please don't pay twice.",
+    ],
+    action: "pay",
+  },
+  {
     state: "delayed",
     title: "PAYMENT",
     banner: "pass",
@@ -132,7 +145,7 @@ const paymentScreens: PaymentScreen[] = [
   },
 ];
 /** Going back makes sense only while there's something left to pay. */
-const canGoBack = ["ready", "waiting", "delayed", "expired"];
+const canGoBack = ["ready", "waiting", "unconfirmed", "delayed", "expired"];
 
 const confirmations = [
   { id: "local", title: "I live in the Las Vegas area, and I'm new to INFERNO.", text: "", required: true },
@@ -339,7 +352,7 @@ const confirmations = [
                           Questions? Call the front desk at <a href={phone.url}>{phone.label}</a>.
                         </p>
                       )}
-                      {isDemo && (state === "waiting" || state === "delayed") && (
+                      {isDemo && state === "unconfirmed" && (
                         <details class="demo-outcomes">
                           <summary>Preview only: pick a payment result</summary>
                           <div />

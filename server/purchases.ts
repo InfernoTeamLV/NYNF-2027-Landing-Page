@@ -1,9 +1,11 @@
+import { sendAlert } from "./alert";
 import type { Campaign } from "./campaign";
 import { deliver } from "./coach-engine";
 import { studioTime, type Client, type Mindbody, type Sale } from "./mindbody";
 import {
   changeRegistration,
   findPeople,
+  isPaid,
   normalEmail,
   normalName,
   normalPhone,
@@ -101,7 +103,7 @@ export const matchBuyer = (client: Client, people: Registration[]): Registration
   if (strong.length > 1 || (strong.length === 1 && waiting.length > 1)) return "matches more than one person";
   if (waiting.length) return "matches part of a sign-up";
   // Someone already enrolled bought it again.
-  if (people.some(({ saleId }) => saleId !== undefined)) return "already used for a sign-up";
+  if (people.some(isPaid)) return "already used for a sign-up";
   return undefined;
 };
 
@@ -114,6 +116,8 @@ export interface Context {
   settings: Settings;
   campaign: Campaign;
   mindbody: Mindbody;
+  /** Where this deploy runs. Alerts to staff go through its form. */
+  siteUrl?: string;
 }
 
 /** Ties a purchase to a sign-up. The sign-up takes only one sale, and the sale only one sign-up. */
@@ -141,12 +145,13 @@ export const link = async ({ store, settings }: Context, saleId: number, id: str
 };
 
 export const askForReview = async (
-  { store, settings }: Context,
+  context: Context,
   saleId: number,
   problem: Problem,
   client: Client | undefined,
   people: Registration[],
 ) => {
+  const { store } = context;
   const registrationIds = people.filter(({ state }) => state === "unpaid").map(({ id }) => id);
   await update<Purchase>(store, purchaseKey(saleId), (purchase) => ({
     ...purchase,
@@ -162,17 +167,7 @@ export const askForReview = async (
   for (const id of registrationIds) {
     await changeRegistration(store, id, (registration) => ({ ...registration, inReview: true }));
   }
-  if (!settings.alertWebhook) return;
-  try {
-    await fetch(settings.alertWebhook, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ message: `Mindbody sale ${saleId} needs a review: ${problem}` }),
-      signal: AbortSignal.timeout(5_000),
-    });
-  } catch {
-    console.error("The review alert could not be sent");
-  }
+  await sendAlert(context, `Mindbody sale ${saleId} needs a review: ${problem}.`);
 };
 
 /**
